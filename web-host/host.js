@@ -1,7 +1,6 @@
 // The window the kit asks for: one canvas, its input, and the functions in ui/kit/ui/host/abi.blood.
 import { createAccess } from './access.js'
 import { EV } from './abi.js'
-import { createPictures } from './pictures.js'
 const KEYS = { Tab: 9, Enter: 13, Escape: 27, Backspace: 127, ' ': 32, ArrowUp: 0xf700, ArrowDown: 0xf701, ArrowLeft: 0xf702, ArrowRight: 0xf703, Delete: 0xf728, Home: 0xf729, End: 0xf72b, PageUp: 0xf72c, PageDown: 0xf72d }
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform), decoder = new TextDecoder(), encoder = new TextEncoder()
 
@@ -25,9 +24,6 @@ export function createHost(canvas, typed, draw, memory, addFiles, wake, flush, s
   }, signal)
   const owns = e => !e.defaultPrevented && access.owns(e.target)
   const redraw = () => push(EV.resize, 0, innerWidth * 16, innerHeight * 16)
-  const pictures = createPictures(redraw)
-  draw.text.pictures(pictures)
-  signal.addEventListener('abort', pictures.close, { once: true })
   function fit() {
     ratio = devicePixelRatio
     canvas.width = Math.max(1, Math.round(innerWidth * devicePixelRatio)); canvas.height = Math.max(1, Math.round(innerHeight * devicePixelRatio))
@@ -131,7 +127,7 @@ export function createHost(canvas, typed, draw, memory, addFiles, wake, flush, s
     return BigInt(some.length)
   }
   return {
-    held,
+    held, redraw,
     get pending() { return queue.length > 0 },
     get busy() { return animating || queue.length > 0 },
     get wait() { return wait },
