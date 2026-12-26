@@ -1,6 +1,6 @@
 # Nako Native
 
-Build desktop and mobile apps in Blood. Use `nako.native` for windows and device services, and the UI packages for drawing. The application chooses layout and behavior by available space, input and features. The library chooses the native implementation.
+Build desktop, mobile and WebAssembly apps in Blood. Use `nako.native` for windows and device services, and the UI packages for drawing. The application chooses layout and behavior by available space, input and features. The library chooses the native implementation.
 
 This repository pins three independent projects:
 
@@ -8,7 +8,7 @@ This repository pins three independent projects:
 - [Nako Platform](https://github.com/QuillDev/nako-platform) in `platform/`: files, audio, playback, process operations and the tray.
 - [Nako Renderer](https://github.com/QuillDev/nako-renderer) in `renderer/`: graphics backends and presentation.
 
-`native/` is the app API. `desktop/` supplies dialogs, clipboard access and text measurement. `linux-host/`, `mac-host/` and `android-host/` connect the kit to the renderer. The Windows host lives in the renderer.
+`native/` is the app API. `desktop/` supplies dialogs, clipboard access and text measurement. `linux-host/`, `mac-host/` and `android-host/` connect the kit to the renderer. The Windows host lives in the renderer. `web-host/` connects WebAssembly to the browser and WebGPU.
 
 ## Use it
 
@@ -51,6 +51,21 @@ blood build gallery.native.main -o gallery-run
 Run from the root so the gallery can read `gallery-native/inter.png`. This glyph mask comes from [Inter](gallery-native/inter-LICENSE.txt) and covers printable ASCII, × and … . Other characters display as `?`. The gallery has no full input method editor. Pictures show initials, loading bars don't shimmer, and clipboard, links and downloads aren't connected.
 
 `--check` presents one frame at 1× and requires shapes, strokes, glyphs and the expected backend (Metal or Vulkan). It fails on renderer CPU fallback. A software Vulkan driver passes, so this doesn't prove hardware acceleration.
+
+## WebAssembly
+
+From this workspace, build the shared gallery as a static site:
+
+```sh
+scripts/build-wasm.sh gallery-wasm build/web
+python3 -m http.server --bind 127.0.0.1 --directory build/web 8000
+```
+
+Open `http://127.0.0.1:8000` in a browser with WebGPU. Use HTTPS when serving elsewhere. The browser supplies one full-page window, keyboard and pointer events, text, clipboard, file drops (with an app file handler) and WebGPU drawing. Desktop-only services such as the tray are not available in the browser.
+
+[The WebAssembly entry point](gallery-wasm/window.blood) uses the same gallery state, drawing and messages as the desktop runner. Export `native_open(width, height)` to return a window handle and `native_turn(handle, width, height)` to advance it once, returning 0 to stop. Use `nako.native.Window` and `Runner.next` instead of a blocking loop. The [manifest](gallery-wasm/package.blood) lets the page supply the kit imports.
+
+For your own app, run `path/to/nako-native/scripts/build-wasm.sh PACKAGE OUTPUT_DIR` from your workspace. It writes the module, default page and browser host. To supply your own page and exports, pass a custom module filename as the third argument, copy your HTML into the output, and import `createWindow` from `./native.js`. Pass `file`, any extra `imports`, `ready` (a promise for fonts or other assets), `addFiles` (browser files to virtual paths) and `onError`. Use the returned `wasm` exports to open the app, call `run` with a callback that advances one turn, and `wake()` when asynchronous work completes. `stop()` removes input listeners and stops the loop.
 
 ## Host details
 
