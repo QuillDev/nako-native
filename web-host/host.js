@@ -31,23 +31,61 @@ export function createHost(canvas, typed, draw, memory, addFiles, wake, flush, s
   }
   listen(window, 'resize', fit)
   listen(document, 'visibilitychange', () => { if (!document.hidden) fit() })
-  listen(canvas, 'pointermove', e => point(EV.move, e))
-  listen(canvas, 'pointerleave', () => push(EV.move, 0, -16, -16))
+  // A finger presses, then scrolls once it moves. The kit lets a control being dragged keep it.
+  const PRECISE = 1 << 22, TOUCH = 1 << 23
+  let finger = null, gliding = 0
+  const leave = () => push(EV.move, 0, -16, -16)
+  const halt = () => { cancelAnimationFrame(gliding); gliding = 0 }
+  signal.addEventListener('abort', halt, { once: true })
+  function roll(dx, dy, mods) {
+    const last = queue[queue.length - 1]
+    if (last?.kind !== EV.scroll || last.mods !== mods) return push(EV.scroll, mods, dx * 16, dy * 16)
+    last.a += Math.round(dx * 16); last.b += Math.round(dy * 16); wake()
+  }
+  function glide(vx, vy, from) {
+    gliding = requestAnimationFrame(at => {
+      const ms = Math.max(0, Math.min(at - from, 50)), slow = Math.exp(-ms / 325)
+      roll(vx * ms, vy * ms, PRECISE | TOUCH)
+      if (Math.hypot(vx, vy) * slow > 0.02) glide(vx * slow, vy * slow, at)
+      else { gliding = 0; leave() }
+    })
+  }
+  function slide(e) {
+    const dx = e.clientX - finger.x, dy = e.clientY - finger.y, ms = Math.max(1, e.timeStamp - finger.at)
+    if (!finger.moved && Math.hypot(dx, dy) < 8) return
+    roll(dx, dy, PRECISE | TOUCH)
+    point(EV.move, e)
+    finger = { ...finger, moved: true, x: e.clientX, y: e.clientY, at: e.timeStamp, vx: 0.6 * finger.vx + 0.4 * dx / ms, vy: 0.6 * finger.vy + 0.4 * dy / ms }
+  }
+  listen(canvas, 'pointermove', e => { if (e.pointerType !== 'touch') point(EV.move, e); else if (finger?.id === e.pointerId) slide(e) })
+  // Lifting a finger also leaves. A glide still needs to know which part it moves.
+  listen(canvas, 'pointerleave', () => { if (!gliding) leave() })
   listen(canvas, 'pointerdown', e => {
     e.preventDefault()
-    if (e.pointerType !== 'touch' && !access.root.contains(document.activeElement)) typed.focus({ preventScroll: true })
+    const touch = e.pointerType === 'touch'
+    if (touch && finger) return
+    if (!touch && !access.root.contains(document.activeElement)) typed.focus({ preventScroll: true })
     canvas.setPointerCapture(e.pointerId)
-    point(EV.down, e, [0, 2, 1][e.button] << 16)
+    // Touching a page that still glides only stops it.
+    const still = !gliding
+    halt()
+    if (touch) { finger = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, vx: 0, vy: 0, moved: false }; point(EV.move, e) }
+    if (still) point(EV.down, e, [0, 2, 1][e.button] << 16)
   })
-  listen(canvas, 'pointercancel', () => push(EV.blur))
+  listen(canvas, 'pointercancel', () => { finger = null; push(EV.blur) })
   listen(canvas, 'pointerup', e => {
+    const touch = e.pointerType === 'touch', was = finger
+    if (touch && was?.id !== e.pointerId) return
     point(EV.up, e, [0, 2, 1][e.button] << 16)
+    if (!touch) return
+    finger = null
+    if (was.moved && e.timeStamp - was.at < 60) glide(was.vx, was.vy, performance.now())
     // Mobile browsers require focus within the tap to open the keyboard.
-    if (e.pointerType === 'touch') flush(true)
+    flush(true)
   })
   listen(canvas, 'contextmenu', e => e.preventDefault())
   // Browsers send a trackpad pinch as a wheel with Control held.
-  listen(canvas, 'wheel', e => { e.preventDefault(); if (e.ctrlKey) { pinch -= e.deltaY * [1, 16, innerHeight][e.deltaMode] * 0.01; at = [e.clientX, e.clientY]; return wake() } push(EV.scroll, e.deltaMode || (e.wheelDeltaY && e.wheelDeltaY % 120 === 0) ? 0 : 1 << 22, 0, -e.deltaY * [1, 40, innerHeight * 0.875][e.deltaMode] * 16) }, { passive: false })
+  listen(canvas, 'wheel', e => { e.preventDefault(); if (e.ctrlKey) { pinch -= e.deltaY * [1, 16, innerHeight][e.deltaMode] * 0.01; at = [e.clientX, e.clientY]; return wake() } push(EV.scroll, e.deltaMode || (e.wheelDeltaY && e.wheelDeltaY % 120 === 0) ? 0 : PRECISE, -e.deltaX * [1, 40, innerWidth * 0.875][e.deltaMode] * 16, -e.deltaY * [1, 40, innerHeight * 0.875][e.deltaMode] * 16) }, { passive: false })
   listen(window, 'focus', () => push(EV.focus))
   listen(window, 'blur', () => push(EV.blur))
   listen(window, 'keydown', e => {
