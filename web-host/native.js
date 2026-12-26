@@ -13,9 +13,8 @@ export async function createWindow({
   file = 'app.wasm', imports = {}, ready, addFiles = async () => [], onError = console.error,
 } = {}) {
   if (!canvas || !typed) throw Error('The window needs a canvas and a textarea.')
-  const [module, shaders] = await Promise.all([
+  const [module] = await Promise.all([
     load(file).then(r => r.arrayBuffer()).then(bytes => WebAssembly.compile(bytes)),
-    load('shaders.wgsl').then(r => r.text()),
     ready,
   ])
   const input = new AbortController()
@@ -36,6 +35,12 @@ export async function createWindow({
     if (document.hidden) timer ||= setTimeout(turn, 33)
     else frame = requestAnimationFrame(turn)
   }
+  function flush(present = false) {
+    if (!step || stopped || !host.pending) return
+    turn()
+    // The runner publishes the resulting focus on the turn after polling.
+    if (present && host.wait === 0 && !stopped) turn()
+  }
   function turn() {
     clearTimeout(timer); cancelAnimationFrame(frame); timer = frame = 0
     if (stopped) return
@@ -45,10 +50,13 @@ export async function createWindow({
       else timer = setTimeout(turn, Math.max(host.wait, 6))
     } catch (error) { fail(error) }
   }
-  draw = await createDraw(canvas, shaders, why => fail(Error(`The graphics stopped (${why.reason}). Reload to start again.`)))
-  if (!draw) throw new DOMException('This app needs WebGPU. Try a current Chrome or Edge.', 'NotSupportedError')
+  draw = await createDraw(canvas, () => load('shaders.wgsl').then(r => r.text()), why => fail(Error(`The graphics stopped (${why.reason}). Reload to start again.`)))
+  if (!draw) {
+    const { createCanvas } = await import('./canvas.js')
+    draw = createCanvas(canvas)
+  }
   if (stopped) throw Error('The graphics stopped during startup.')
-  const host = createHost(canvas, typed, draw, () => wasm.memory, addFiles, wake, input.signal)
+  const host = createHost(canvas, typed, draw, () => wasm.memory, addFiles, wake, flush, input.signal)
   const env = { ...host.imports, ...imports }
   // The kit also imports optional desktop operations. Never stub a missing app import.
   for (const { name } of WebAssembly.Module.imports(module)) {
