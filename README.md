@@ -12,7 +12,7 @@ This repository pins three independent projects:
 
 ## Use it
 
-Pin this repository as one submodule and run `git submodule update --init --recursive`. Blood 0.0.23 requires workspace members to be listed in the outer workspace. Copy the non-gallery members from [workspace.blood](workspace.blood) with the submodule path prefixed. Depend on `nako.native` with `allow_ffi: true` alongside the UI packages you draw with. See [the gallery manifest](gallery-desktop/package.blood).
+Pin this repository as one submodule and run `git submodule update --init --recursive`. Blood 0.0.24 requires workspace members to be listed in the outer workspace. Copy the non-gallery members from [workspace.blood](workspace.blood) with the submodule path prefixed. Depend on `nako.native` with `allow_ffi: true` alongside the UI packages you draw with. See [the gallery manifest](gallery-desktop/package.blood).
 
 For just a window, [the desktop gallery](gallery-desktop/main.blood) uses `provide { nako.native.Window }` and `nako.native.text_sizes()`. For windows and device services, provide the host and shared devices together at the root:
 
