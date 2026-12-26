@@ -36,8 +36,8 @@ function triangle(ctx, v, p) {
   ctx.fillStyle = color(v, p + 24); ctx.fill()
 }
 
-export function createCanvas(canvas) {
-  const ctx = canvas.getContext('2d', { alpha: false })
+export function createCanvas(canvas, transparent = false) {
+  const ctx = canvas.getContext('2d', { alpha: transparent })
   if (!ctx) throw Error('This window needs a 2D canvas or WebGPU.')
   const text = createText(ctx), images = new Map()
   let nextImage = 1
@@ -65,7 +65,8 @@ export function createCanvas(canvas) {
       const { mem, clips, quads, tris, pictures, strokes, runs, keys } = prepare(buffer, f)
       text.scale(scale)
       ctx.setTransform(scale, 0, 0, scale, 0, 0)
-      ctx.fillStyle = '#161618'; ctx.fillRect(0, 0, w, h)
+      if (transparent) ctx.clearRect(0, 0, w, h)
+      else { ctx.fillStyle = '#161618'; ctx.fillRect(0, 0, w, h) }
       const slots = new Uint8Array(buffer, f.clips[0], f.clips[1] * STRIDE.clip)
       const quad = createQuadPainter(ctx, { clips: slots }, quads.mem, f.clips[1], null, null, scale)
       function paint(key, lane, stride, draw) {

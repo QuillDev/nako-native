@@ -10,7 +10,7 @@ async function load(path) {
 // One canvas, one WebAssembly instance. The browser owns the event loop.
 export async function createWindow({
   canvas = document.querySelector('canvas'), typed = document.querySelector('textarea'),
-  file = 'app.wasm', imports = {}, ready, addFiles = async () => [], onError = console.error,
+  file = 'app.wasm', imports = {}, ready, addFiles = async () => [], onError = console.error, transparent = false,
 } = {}) {
   if (!canvas || !typed) throw Error('The window needs a canvas and a textarea.')
   const [module] = await Promise.all([
@@ -50,10 +50,10 @@ export async function createWindow({
       else timer = setTimeout(turn, Math.max(host.wait, 6))
     } catch (error) { fail(error) }
   }
-  draw = await createDraw(canvas, () => load('shaders.wgsl').then(r => r.text()), why => fail(Error(`The graphics stopped (${why.reason}). Reload to start again.`)))
+  draw = await createDraw(canvas, () => load('shaders.wgsl').then(r => r.text()), why => fail(Error(`The graphics stopped (${why.reason}). Reload to start again.`)), transparent)
   if (!draw) {
     const { createCanvas } = await import('./canvas.js')
-    draw = createCanvas(canvas)
+    draw = createCanvas(canvas, transparent)
   }
   if (stopped) throw Error('The graphics stopped during startup.')
   const host = createHost(canvas, typed, draw, () => wasm.memory, addFiles, wake, flush, input.signal)
