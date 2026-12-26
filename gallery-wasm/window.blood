@@ -1,0 +1,35 @@
+namespace gallery.wasm
+
+priv struct Page { runner: ui.app.Runner<ui.app.Main, gallery.Msg>, state: gallery.Gallery }
+
+@export("native_open")
+pub fn open(w: f32, h: f32) -> u64 {
+    provide { nako.native.Window } {
+        let g = gallery.Gallery { text: nako.native.text_sizes() }
+        g.window.w = w
+        g.window.h = h
+        g.compose()
+        std.hot.box_new(Page { runner: ui.app.Runner.open<ui.app.Main, gallery.Msg>(), state: move g })
+    }
+}
+
+@export("native_turn")
+pub fn turn(id: u64, w: f32, h: f32) -> u32 {
+    provide { nako.native.Window } {
+        let on = std.hot.with_box_mut<Page, u32>(id) { mut page =>
+            if page.state.window.w != w || page.state.window.h != h {
+                page.state.window.w = w
+                page.state.window.h = h
+                page.state.compose()
+                page.runner.invalidate_all()
+            }
+            let running = page.runner.next(mut page.state,
+                { g, mut sh => sh.window(ui.app.MAIN, "Gallery", g.window.w, g.window.h) },
+                { _, g, mut v => g.draw(mut v) },
+                { _, mut g, move msg, mut _cmds => g.on(msg) })
+            if running { 1 } else { page.runner.close(); 0 }
+        }
+        if on == 0 { let _ = std.hot.try_box_drop<Page>(id) }
+        on
+    }
+}

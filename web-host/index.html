@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nako Native</title>
+<style>
+  body { margin: 0; background: #09090b; color: white; font: 14px system-ui, sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; touch-action: none; }
+  textarea { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+  p { margin: 24px; }
+</style>
+<canvas></canvas>
+<textarea aria-label="Keyboard input" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+<p hidden></p>
+<script type="module">
+  import { createWindow } from './native.js'
+  function onError(error) {
+    console.error(error)
+    document.querySelector('canvas').hidden = true
+    const note = document.querySelector('p')
+    note.textContent = error.message; note.hidden = false
+  }
+  let page
+  try {
+    page = await createWindow({ onError })
+    const id = page.wasm.native_open(innerWidth, innerHeight)
+    if (!id) throw Error('The window could not open.')
+    page.run(() => page.wasm.native_turn(id, innerWidth, innerHeight))
+  } catch (error) { page?.stop(); onError(error) }
+</script>
+</html>
