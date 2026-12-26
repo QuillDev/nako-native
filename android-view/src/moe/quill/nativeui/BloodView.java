@@ -197,25 +197,39 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
             }
         };
     }
-    @Override public boolean onKeyDown(int key, KeyEvent e) {
-        int mods = (e.isCtrlPressed() ? 1 : 0) | (e.isShiftPressed() ? 2 : 0) | (e.isAltPressed() ? 4 : 0);
-        int code;
+    private static int mods(KeyEvent e) {
+        return (e.isCtrlPressed() ? 1 : 0) | (e.isShiftPressed() ? 2 : 0) | (e.isAltPressed() ? 4 : 0);
+    }
+    /** The kit's code for a key that types nothing, or 0. */
+    private static int named(int key) {
         switch (key) {
-            case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER: code = 13; break;
-            case KeyEvent.KEYCODE_TAB: code = 9; break;
-            case KeyEvent.KEYCODE_DEL: code = 127; break;
-            case KeyEvent.KEYCODE_FORWARD_DEL: code = 0xf728; break;
-            case KeyEvent.KEYCODE_ESCAPE: code = 27; break;
-            case KeyEvent.KEYCODE_DPAD_UP: code = 0xf700; break;
-            case KeyEvent.KEYCODE_DPAD_DOWN: code = 0xf701; break;
-            case KeyEvent.KEYCODE_DPAD_LEFT: code = 0xf702; break;
-            case KeyEvent.KEYCODE_DPAD_RIGHT: code = 0xf703; break;
-            default:
-                code = e.isCtrlPressed() ? e.getUnicodeChar(0) : e.getUnicodeChar();
-                if (code < 32) return super.onKeyDown(key, e);
-                if (!e.isCtrlPressed()) { event(8, mods, 0, code); return true; }
+            case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER: case KeyEvent.KEYCODE_DPAD_CENTER: return 13;
+            case KeyEvent.KEYCODE_TAB: return 9;
+            case KeyEvent.KEYCODE_DEL: return 127;
+            case KeyEvent.KEYCODE_FORWARD_DEL: return 0xf728;
+            case KeyEvent.KEYCODE_ESCAPE: return 27;
+            case KeyEvent.KEYCODE_DPAD_UP: return 0xf700;
+            case KeyEvent.KEYCODE_DPAD_DOWN: return 0xf701;
+            case KeyEvent.KEYCODE_DPAD_LEFT: return 0xf702;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: return 0xf703;
+            default: return 0;
+        }
+    }
+    @Override public boolean onKeyDown(int key, KeyEvent e) {
+        int mods = mods(e) | (e.getRepeatCount() > 0 ? 16 : 0);
+        int code = named(key);
+        if (code == 0) {
+            code = e.isCtrlPressed() ? e.getUnicodeChar(0) : e.getUnicodeChar();
+            if (code < 32) return super.onKeyDown(key, e);
+            if (!e.isCtrlPressed()) { event(8, mods, 0, code); return true; }
         }
         event(7, mods, code, 0);
+        return true;
+    }
+    @Override public boolean onKeyUp(int key, KeyEvent e) {
+        int code = named(key);
+        if (code == 0) return super.onKeyUp(key, e);
+        event(18, mods(e), code, key);
         return true;
     }
 }
