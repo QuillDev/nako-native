@@ -8,7 +8,7 @@ This repository pins three independent projects:
 - [Nako Platform](https://github.com/QuillDev/nako-platform) in `platform/`: files, audio, playback, process operations and the tray.
 - [Nako Renderer](https://github.com/QuillDev/nako-renderer) in `renderer/`: graphics backends and presentation.
 
-`native/` is the app API. `desktop/` supplies dialogs, clipboard access and text measurement. `linux-host/`, `mac-host/` and `android-host/` connect the kit to the renderer. The Windows host lives in the renderer. `web-host/` connects WebAssembly to the browser and WebGPU.
+`native/` is the app API. `desktop/` supplies dialogs, clipboard access and text measurement. `linux-host/`, `mac-host/` and `android-host/` connect the kit to the renderer. The Windows host lives in the renderer. `web-host/` connects WebAssembly to the browser with WebGPU or Canvas 2D.
 
 ## Use it
 
@@ -61,11 +61,15 @@ scripts/build-wasm.sh gallery-wasm build/web
 python3 -m http.server --bind 127.0.0.1 --directory build/web 8000
 ```
 
-Open `http://127.0.0.1:8000` in a browser with WebGPU. Use HTTPS when serving elsewhere. The browser supplies one full-page window, keyboard and pointer events, text, clipboard, file drops (with an app file handler) and WebGPU drawing. Desktop-only services such as the tray are not available in the browser.
+Open `http://127.0.0.1:8000` in a browser. Use HTTPS when serving elsewhere. The host prefers WebGPU and falls back to Canvas 2D when WebGPU is unavailable at startup. Some effects, such as glass and gradients, look different in Canvas 2D.
+
+The browser supplies one full-page window, keyboard and pointer events, text, clipboard and file drops (with an app file handler). It exposes the kit’s semantic controls, focus and announcements to assistive technology. Drawing text alone does not create a semantic control. Desktop-only services such as the tray are not available in the browser.
+
+For browser pictures, set `has_host_pictures: true` when constructing `nako.ui.Paper` and leave `has_host_marks` off. Use same-origin image URLs or servers that allow cross-origin image reads (CORS). The host draws pictures and stamps while the app still draws other marks.
 
 [The WebAssembly entry point](gallery-wasm/window.blood) uses the same gallery state, drawing and messages as the desktop runner. Export `native_open(width, height)` to return a window handle and `native_turn(handle, width, height)` to advance it once, returning 0 to stop. Use `nako.native.Window` and `Runner.next` instead of a blocking loop. The [manifest](gallery-wasm/package.blood) lets the page supply the kit imports.
 
-For your own app, run `path/to/nako-native/scripts/build-wasm.sh PACKAGE OUTPUT_DIR` from your workspace. It writes the module, default page and browser host. To supply your own page and exports, pass a custom module filename as the third argument, copy your HTML into the output, and import `createWindow` from `./native.js`. Pass `file`, any extra `imports`, `ready` (a promise for fonts or other assets), `addFiles` (browser files to virtual paths) and `onError`. Use the returned `wasm` exports to open the app, call `run` with a callback that advances one turn, and `wake()` when asynchronous work completes. `stop()` removes input listeners and stops the loop.
+For your own app, run `path/to/nako-native/scripts/build-wasm.sh PACKAGE OUTPUT_DIR` from your workspace. Serve the whole output directory, including `abi.js`, `kit-render.js` and the dynamically loaded `canvas.js`. To supply your own page and exports, pass a custom module filename as the third argument, copy your HTML into the output, and import `createWindow` from `./native.js`. Pass `file`, any extra `imports`, `ready` (a promise for fonts or other assets), `addFiles` (browser files to virtual paths) and `onError`. Use the returned `wasm` exports to open the app, call `run` with a callback that advances one turn, and `wake()` when asynchronous work completes. `stop()` removes input listeners and stops the loop.
 
 ## Host details
 

@@ -14,15 +14,18 @@ export function half(x) {
 }
 const linear = c => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
 
-export function createText() {
-  const canvas = new OffscreenCanvas(256, 256), ctx = canvas.getContext('2d', { willReadFrequently: true })
-  const segments = new Intl.Segmenter(undefined, { granularity: 'grapheme' }), decoder = new TextDecoder()
+export function createText(paint = null) {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 256
+  const ctx = canvas.getContext('2d', { willReadFrequently: true })
+  const segments = Intl.Segmenter && new Intl.Segmenter(undefined, { granularity: 'grapheme' }), decoder = new TextDecoder()
   const faces = new Map(Object.entries(NAMES).map(([k, v]) => [+k, v[0]]))
   // Glyphs that are one ink keep only how much of each pixel they cover. Emoji keep their colors, in a sheet of their own.
-  const sheet = (side, depth) => ({ side, depth, pixels: new Uint8Array(side * side * depth), x: 1, y: 1, row: 0, dirty: [side, 0] })
+  const sheet = (side, depth) => ({ side, depth, pixels: new Uint8Array(paint ? 0 : side * side * depth), x: 1, y: 1, row: 0, dirty: [side, 0] })
   const inks = sheet(ATLAS, 1), colors = sheet(COLORS, 4)
   let glyphs = new Map(), widths = new Map(), shapes = new Map(), metrics = new Map(), scale = 1
-  let full = false
+  let full = false, pictures, revision = 0
+  const tiles = new Map()
 
   const use = (face, px) => {
     const name = faces.get(face)
@@ -45,7 +48,7 @@ export function createText() {
     const key = `${face} ${px} ${text}`
     let out = shapes.get(key)
     if (out) return out
-    const parts = /^[\x20-\x7e]*$/.test(text) ? [...text] : [...segments.segment(text)].map(s => s.segment)
+    const parts = !segments || /^[\x20-\x7e]*$/.test(text) ? [...text] : [...segments.segment(text)].map(s => s.segment)
     let sum = 0
     out = { parts, steps: parts.map((c, i) => { const w = i + 1 < parts.length ? wide(face, px, c + parts[i + 1]) - wide(face, px, parts[i + 1]) : wide(face, px, c); sum += w; return w }) }
     out.width = sum
@@ -58,10 +61,40 @@ export function createText() {
     if (!m) {
       use(face, 1000)
       const box = ctx.measureText('H')
-      metrics.set(face, m = [box.fontBoundingBoxAscent / 1000, box.fontBoundingBoxDescent / 1000, box.actualBoundingBoxAscent / 1000])
+      metrics.set(face, m = [(box.fontBoundingBoxAscent ?? 970) / 1000, (box.fontBoundingBoxDescent ?? 240) / 1000, box.actualBoundingBoxAscent / 1000])
     }
     // FreeType rounds a face's height out to whole pixels.
     return { up: Math.ceil(m[0] * px - 0.01), down: Math.ceil(m[1] * px - 0.01), cap: m[2] * px }
+  }
+  function pack(rgba, w, h, own) {
+    const s = own ? colors : inks
+    if (s.x + w + 1 >= s.side) { s.x = 1; s.y += s.row + 1; s.row = 0 }
+    if (s.y + h + 1 >= s.side) { full = true; return { w: 0 } }
+    for (let r = 0; r < h; r++) {
+      const to = (s.y + r) * s.side + s.x
+      if (own) s.pixels.set(rgba.subarray(r * w * 4, (r + 1) * w * 4), to * 4)
+      else for (let c = 0; c < w; c++) s.pixels[to + c] = rgba[(r * w + c) * 4 + 3]
+    }
+    const g = { x: s.x, y: s.y, w, h, own, side: s.side }
+    s.x += w + 1; s.row = Math.max(s.row, h)
+    s.dirty = [Math.min(s.dirty[0], g.y), Math.max(s.dirty[1], g.y + h)]
+    return g
+  }
+  // Small pictures share the color glyph sheet, preserving text order, opacity and clipping.
+  function tile(text, ink, w, h) {
+    if (revision !== pictures.revision) { tiles.clear(); revision = pictures.revision }
+    const key = `${w} ${h} ${ink} ${text}`
+    if (tiles.has(key)) return tiles.get(key)
+    // Leave room for other marks and emoji even at high display scales.
+    const ratio = Math.min(scale, (COLORS / 4 - 2) / Math.max(w, h))
+    const surface = Object.assign(document.createElement('canvas'), { width: Math.ceil(w * ratio), height: Math.ceil(h * ratio) })
+    const ctx = surface.getContext('2d')
+    ctx.scale(ratio, ratio)
+    pictures.paint(ctx, text, ink, w, h)
+    const rgba = ctx.getImageData(0, 0, surface.width, surface.height).data
+    const g = pack(rgba, surface.width, surface.height, true)
+    tiles.set(key, g)
+    return g
   }
   function raster(face, px, part, bin) {
     const key = `${face} ${px} ${bin} ${part}`
@@ -86,25 +119,16 @@ export function createText() {
         const black = ctx.getImageData(0, 0, w, h).data
         own = rgba.some(Boolean) && rgba.every((v, i) => v === black[i])
       }
-      const s = own ? colors : inks
-      if (s.x + w + 1 >= s.side) { s.x = 1; s.y += s.row + 1; s.row = 0 }
-      if (s.y + h + 1 >= s.side) { full = true; return g }
-      for (let r = 0; r < h; r++) {
-        const to = (s.y + r) * s.side + s.x
-        if (own) s.pixels.set(rgba.subarray(r * w * 4, (r + 1) * w * 4), to * 4)
-        else for (let c = 0; c < w; c++) s.pixels[to + c] = rgba[(r * w + c) * 4 + 3]
-      }
-      g = { x: s.x, y: s.y, w, h, left, top, own, side: s.side }
-      s.x += w + 1; s.row = Math.max(s.row, h)
-      s.dirty = [Math.min(s.dirty[0], g.y), Math.max(s.dirty[1], g.y + h)]
+      g = { ...pack(rgba, w, h, own), left, top }
     }
     glyphs.set(key, g)
     return g
   }
-  function forget() { glyphs = new Map(); full = false; for (const s of [inks, colors]) { s.pixels.fill(0); s.x = s.y = 1; s.row = 0; s.dirty = [0, s.side] } }
+  function forget() { tiles.clear(); glyphs = new Map(); full = false; for (const s of [inks, colors]) { s.pixels.fill(0); s.x = s.y = 1; s.row = 0; s.dirty = [0, s.side] } }
 
   return {
     inks, colors,
+    pictures(source) { pictures = source },
     scale(to) { if (to !== scale) { scale = to; shapes.clear(); widths.clear(); forget() } },
     face(slot, file) { faces.set(slot, file); metrics.delete(slot); shapes.clear(); widths.clear(); forget() },
     measure(face, pt, text) { return pt > 0 ? shape(face, sized(pt), text).width / scale : 0 },
@@ -139,9 +163,32 @@ export function createText() {
       }
       clips.push(...area, ...r)
       clip = (clip | (align & 0x10 ? 1 : align & 0x20 ? 2 : 0) << 30) >>> 0
-      const ink = [0, 1, 2].map(i => half(linear(mem.getUint8(at + 44 + i)) * alpha)); ink.push(half(alpha))
-      const said = decoder.decode(new Uint8Array(mem.buffer, text + off, len)), pt = milli / 16, px = sized(pt), m = lines(face, px)
+      const rgb = [0, 1, 2].map(i => mem.getUint8(at + 44 + i))
+      const css = `rgb(${rgb.join(' ')})`
+      const said = decoder.decode(new Uint8Array(mem.buffer, text + off, len))
+      const picture = face === 15 && said.startsWith('\ue000')
+      const ink = rgb.map(c => half(linear(c) * alpha)); ink.push(half(alpha))
+      if (paint) {
+        paint.beginPath(); paint.roundRect(...area, r); paint.clip()
+        paint.globalAlpha = alpha
+      }
+      if (picture) {
+        if (paint) {
+          paint.translate(bx + sx, by + sy)
+          pictures.paint(paint, said, css, bw, bh)
+        } else {
+          const g = tile(said, css, bw, bh)
+          if (g.w) out((bx + sx) * scale, (by + sy) * scale, { ...g, width: bw * scale, height: bh * scale }, ink, clip)
+        }
+        return
+      }
+      const pt = milli / 16, px = sized(pt), m = lines(face, px)
+      if (paint) {
+        paint.setTransform(1, 0, 0, 1, sx * scale, sy * scale)
+        use(face, px); paint.font = ctx.font; paint.textRendering = 'geometricPrecision'; paint.fillStyle = css
+      }
       const put = (part, gx, base) => {
+        if (paint) { paint.fillText(part, gx, Math.round(base)); return }
         const fl = Math.floor(gx), bin = Math.floor((gx - fl) * 4) & 3, g = raster(face, px, part, bin)
         if (!g.w) return
         const snap = Math.round(base)
