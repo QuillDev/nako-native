@@ -1,4 +1,4 @@
-import { createDraw } from './draw.js'
+import { openRenderer } from './renderer.js'
 import { createHost } from './host.js'
 
 async function load(path) {
@@ -50,11 +50,7 @@ export async function createWindow({
       else timer = setTimeout(turn, Math.max(host.wait, 6))
     } catch (error) { fail(error) }
   }
-  draw = await createDraw(canvas, () => load('shaders.wgsl').then(r => r.text()), why => fail(Error(`The graphics stopped (${why.reason}). Reload to start again.`)))
-  if (!draw) {
-    const { createCanvas } = await import('./canvas.js')
-    draw = createCanvas(canvas)
-  }
+  draw = await openRenderer(canvas, { redraw: () => host.redraw(), lost: fail })
   if (stopped) throw Error('The graphics stopped during startup.')
   const host = createHost(canvas, typed, draw, () => wasm.memory, addFiles, wake, flush, input.signal)
   const env = { ...host.imports, ...imports }
