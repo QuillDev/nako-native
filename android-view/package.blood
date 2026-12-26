@@ -1,0 +1,9 @@
+/// Opt-in Android view. The app links libnako_native.
+Package {
+    name: "android_view"
+    deps: [Dep { name: "android_host", allow_ffi: true }]
+    ffi: Ffi {
+        symbols: ["nako_view_env", "ui_android_*", "@indirect",
+            "ANativeWindow_fromSurface", "ANativeWindow_release", "syscall"]
+    }
+}

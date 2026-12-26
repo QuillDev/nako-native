@@ -1,0 +1,221 @@
+package moe.quill.nativeui;
+
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.graphics.PixelFormat;
+import android.text.InputType;
+import android.view.GestureDetector;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
+import android.view.Surface;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
+import android.view.inputmethod.BaseInputConnection;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.OverScroller;
+
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.function.Consumer;
+
+/** One native window per process. The activity can replace the view without restarting the app. */
+public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
+    static { System.loadLibrary("nako_host"); }
+    private static volatile BloodView current;
+    private static Thread app;
+    private static native void runApp();
+    private static native void window(Surface surface, int width, int height, float scale);
+    public static native void event(int kind, int mods, int a, int b);
+
+    private final ConcurrentLinkedQueue<byte[]> inbox = new ConcurrentLinkedQueue<>();
+    private final Consumer<byte[]> listener;
+    private final GestureDetector gestures;
+    private final OverScroller scroller;
+    private int lastX, lastY;
+    private boolean interrupted;
+    private boolean typing;
+    private int inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+
+    public BloodView(Context context, Consumer<byte[]> listener, boolean transparent) {
+        super(context);
+        this.listener = listener;
+        if (transparent) {
+            setZOrderMediaOverlay(true);
+            getHolder().setFormat(PixelFormat.TRANSLUCENT);
+        }
+        getHolder().addCallback(this);
+        setFocusableInTouchMode(true);
+        setDefaultFocusHighlightEnabled(false);
+        scroller = new OverScroller(context);
+        gestures = new GestureDetector(context, new Touch());
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        current = this;
+        if (app == null) {
+            app = new Thread(null, BloodView::runApp, "Blood", 16 << 20);
+            app.start();
+        }
+    }
+    @Override protected void onDetachedFromWindow() {
+        super.onDetachedFromWindow();
+        if (current == this) current = null;
+    }
+
+    /** Hand off one message, including when the app is waiting for input. */
+    public void send(byte[] bytes) {
+        inbox.add(bytes.clone());
+        if (current == this) event(1, 0, 0, 0);
+    }
+    private static byte[] next() {
+        BloodView view = current;
+        return view == null ? null : view.inbox.poll();
+    }
+    private static boolean dispatch(Consumer<BloodView> action) {
+        BloodView view = current;
+        return view != null && view.post(() -> { if (current == view) action.accept(view); });
+    }
+    private static boolean postBytes(byte[] bytes) {
+        return dispatch(view -> view.listener.accept(bytes));
+    }
+    private static void renew(boolean unused) {
+        dispatch(view -> {
+            view.setVisibility(INVISIBLE);
+            view.post(() -> view.setVisibility(VISIBLE));
+        });
+    }
+    private static void onTheme(boolean light) { dispatch(view -> view.themeChanged(light)); }
+    protected void themeChanged(boolean light) {}
+    private static byte[] pasted() {
+        BloodView view = current;
+        if (view == null) return null;
+        ClipData data = view.getContext().getSystemService(ClipboardManager.class).getPrimaryClip();
+        if (data == null || data.getItemCount() == 0) return null;
+        CharSequence text = data.getItemAt(0).getText();
+        return text == null ? null : text.toString().getBytes(StandardCharsets.UTF_8);
+    }
+    private static boolean copy(byte[] text) {
+        return dispatch(view -> view.getContext().getSystemService(ClipboardManager.class)
+                .setPrimaryClip(ClipData.newPlainText("", new String(text, StandardCharsets.UTF_8))));
+    }
+
+    protected float scale() { return getResources().getDisplayMetrics().density; }
+    @Override public void surfaceCreated(SurfaceHolder holder) {}
+    @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
+        if (current == this) window(holder.getSurface(), width, height, scale());
+    }
+    @Override public void surfaceDestroyed(SurfaceHolder holder) {
+        if (current == this) window(null, 0, 0, 1f);
+    }
+
+    private int wire(float pixels) { return Math.round(pixels * 16 / scale()); }
+    private void scroll(float dx, float dy) { event(6, 1 << 22, wire(dx), wire(dy)); }
+    @Override public boolean onTouchEvent(MotionEvent e) { return gestures.onTouchEvent(e); }
+    @Override public boolean performClick() { super.performClick(); return true; }
+    @Override public void computeScroll() {
+        if (!scroller.computeScrollOffset()) return;
+        int x = scroller.getCurrX(), y = scroller.getCurrY();
+        scroll(x - lastX, y - lastY);
+        lastX = x;
+        lastY = y;
+        postInvalidateOnAnimation();
+    }
+    private class Touch extends GestureDetector.SimpleOnGestureListener {
+        @Override public boolean onDown(MotionEvent e) {
+            interrupted = !scroller.isFinished();
+            scroller.forceFinished(true);
+            event(3, 0, wire(e.getX()), wire(e.getY()));
+            return true;
+        }
+        @Override public boolean onSingleTapUp(MotionEvent e) {
+            if (!interrupted) {
+                int x = wire(e.getX()), y = wire(e.getY());
+                event(4, 0, x, y);
+                event(5, 0, x, y);
+                performClick();
+                if (typing) showKeyboard();
+            }
+            return true;
+        }
+        @Override public void onLongPress(MotionEvent e) {
+            int x = wire(e.getX()), y = wire(e.getY());
+            event(4, 1 << 16, x, y);
+            event(5, 1 << 16, x, y);
+        }
+        @Override public boolean onScroll(MotionEvent from, MotionEvent to, float dx, float dy) {
+            scroll(-dx, -dy);
+            return true;
+        }
+        @Override public boolean onFling(MotionEvent from, MotionEvent to, float vx, float vy) {
+            lastX = lastY = 0;
+            scroller.fling(0, 0, (int) vx, (int) vy, Integer.MIN_VALUE, Integer.MAX_VALUE,
+                    Integer.MIN_VALUE, Integer.MAX_VALUE);
+            postInvalidateOnAnimation();
+            return true;
+        }
+    }
+
+    private InputMethodManager ime() { return getContext().getSystemService(InputMethodManager.class); }
+    private static void onField(boolean active) {
+        dispatch(view -> {
+            if (view.typing == active) return;
+            view.typing = active;
+            if (active) view.showKeyboard();
+            else view.ime().hideSoftInputFromWindow(view.getWindowToken(), 0);
+        });
+    }
+    public void setInputType(int type) {
+        inputType = type;
+        if (typing) ime().restartInput(this);
+    }
+    private void showKeyboard() {
+        requestFocus();
+        ime().restartInput(this);
+        ime().showSoftInput(this, 0);
+    }
+    @Override public boolean onCheckIsTextEditor() { return true; }
+    @Override public InputConnection onCreateInputConnection(EditorInfo info) {
+        info.inputType = inputType;
+        info.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_DONE;
+        return new BaseInputConnection(this, false) {
+            @Override public boolean commitText(CharSequence text, int at) {
+                text.toString().codePoints().forEach(c -> event(8, 0, 0, c));
+                return true;
+            }
+            @Override public boolean deleteSurroundingText(int before, int after) {
+                for (int i = 0; i < before; i++) event(7, 0, 127, 0);
+                for (int i = 0; i < after; i++) event(7, 0, 0xf728, 0);
+                return true;
+            }
+            @Override public boolean performEditorAction(int action) {
+                event(7, 0, 13, 0);
+                return true;
+            }
+        };
+    }
+    @Override public boolean onKeyDown(int key, KeyEvent e) {
+        int mods = (e.isCtrlPressed() ? 1 : 0) | (e.isShiftPressed() ? 2 : 0) | (e.isAltPressed() ? 4 : 0);
+        int code;
+        switch (key) {
+            case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER: code = 13; break;
+            case KeyEvent.KEYCODE_TAB: code = 9; break;
+            case KeyEvent.KEYCODE_DEL: code = 127; break;
+            case KeyEvent.KEYCODE_FORWARD_DEL: code = 0xf728; break;
+            case KeyEvent.KEYCODE_ESCAPE: code = 27; break;
+            case KeyEvent.KEYCODE_DPAD_UP: code = 0xf700; break;
+            case KeyEvent.KEYCODE_DPAD_DOWN: code = 0xf701; break;
+            case KeyEvent.KEYCODE_DPAD_LEFT: code = 0xf702; break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: code = 0xf703; break;
+            default:
+                code = e.isCtrlPressed() ? e.getUnicodeChar(0) : e.getUnicodeChar();
+                if (code < 32) return super.onKeyDown(key, e);
+                if (!e.isCtrlPressed()) { event(8, mods, 0, code); return true; }
+        }
+        event(7, mods, code, 0);
+        return true;
+    }
+}
