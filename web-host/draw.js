@@ -5,7 +5,7 @@ import { STRIDE } from './abi.js'
 const { quad: QUAD, image: IMAGE, glyph: GLYPH } = STRIDE
 const linear = c => (c /= 255) <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
 
-export async function createDraw(canvas, loadShaders, lost) {
+export async function createDraw(canvas, loadShaders, lost, transparent = false) {
   // A canvas can't change context types once claimed. Probe the device first.
   let device, shaders, context
   try {
@@ -19,7 +19,7 @@ export async function createDraw(canvas, loadShaders, lost) {
   device.lost.then(lost)
   device.onuncapturederror = e => console.error(e.error.message)
   const format = navigator.gpu.getPreferredCanvasFormat(), view = `${format}-srgb`
-  context.configure({ device, format, viewFormats: [view], alphaMode: 'opaque' })
+  context.configure({ device, format, viewFormats: [view], alphaMode: transparent ? 'premultiplied' : 'opaque' })
   const module = device.createShaderModule({ code: shaders }), text = createText()
   const both = GPUShaderStage.VERTEX | GPUShaderStage.FRAGMENT, seen = GPUShaderStage.FRAGMENT
   const store = binding => ({ binding, visibility: both, buffer: { type: 'read-only-storage' } })
@@ -93,7 +93,7 @@ export async function createDraw(canvas, loadShaders, lost) {
       device.queue.writeBuffer(uniforms, 0, about)
       group ??= device.createBindGroup({ layout: frameLayout, entries: [uniforms, buffers.quads, buffers.glyphs, buffers.clips, buffers.strokes, buffers.images].map((b, binding) => ({ binding, resource: { buffer: b } })).concat({ binding: 6, resource: atlas.createView() }, { binding: 7, resource: nearest }, { binding: 8, resource: { buffer: buffers.tris } }, { binding: 9, resource: colors.createView() }) })
       const encoder = device.createCommandEncoder(), back = linear(22)
-      const pass = encoder.beginRenderPass({ colorAttachments: [{ view: context.getCurrentTexture().createView({ format: view }), loadOp: 'clear', storeOp: 'store', clearValue: [back, back, linear(24), 1] }] })
+      const pass = encoder.beginRenderPass({ colorAttachments: [{ view: context.getCurrentTexture().createView({ format: view }), loadOp: 'clear', storeOp: 'store', clearValue: transparent ? [0, 0, 0, 0] : [back, back, linear(24), 1] }] })
       pass.setBindGroup(0, group)
       const plain = (name, part, corners = 6) => { if (part) { pass.setPipeline(pipes[name]); pass.draw(corners, part[1], 0, part[0]) } }
       // Draws neighbours that `same` puts together in one go.
