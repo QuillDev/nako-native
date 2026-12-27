@@ -3,6 +3,7 @@ namespace android_host
 
 @export("blood_ui_set_ime_cursor") pub fn ime(id: u64, cursor: [ui.ImeCursor]) -> u64 needs { Native } {
     if id != HOST || cursor.len() == 0 { return 0 }
+    Native.secret(cursor[0].active == ui.IME_SECRET)
     Native.field(cursor[0].active != 0)
     1
 }

@@ -11,6 +11,7 @@ import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
+import android.view.ViewConfiguration;
 import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
@@ -36,8 +37,10 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
     private final GestureDetector gestures;
     private final OverScroller scroller;
     private int lastX, lastY;
-    private boolean interrupted;
+    private float fingerX, fingerY;
+    private boolean interrupted, moved;
     private boolean typing;
+    private boolean secret;
     private int inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
 
     public BloodView(Context context, Consumer<byte[]> listener, boolean transparent) {
@@ -119,42 +122,69 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
     }
 
     private int wire(float pixels) { return Math.round(pixels * 16 / scale()); }
-    private void scroll(float dx, float dy) { event(6, 1 << 22, wire(dx), wire(dy)); }
-    @Override public boolean onTouchEvent(MotionEvent e) { return gestures.onTouchEvent(e); }
+    /** Precise, and made by a finger. The kit lets a control being dragged keep it. */
+    private void scroll(float dx, float dy) { event(6, 3 << 22, wire(dx), wire(dy)); }
+    /** No finger is over anything any more. */
+    private void leave() { event(3, 0, -16, -16); }
+    /** A finger presses, then scrolls once it moves. */
+    @Override public boolean onTouchEvent(MotionEvent e) {
+        float x = e.getX(), y = e.getY();
+        switch (e.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                // Touching a page that still glides only stops it.
+                interrupted = !scroller.isFinished();
+                scroller.forceFinished(true);
+                moved = false;
+                fingerX = x;
+                fingerY = y;
+                event(3, 0, wire(x), wire(y));
+                if (!interrupted) event(4, 0, wire(x), wire(y));
+                break;
+            case MotionEvent.ACTION_MOVE:
+                if (!moved && Math.hypot(x - fingerX, y - fingerY) < ViewConfiguration.get(getContext()).getScaledTouchSlop()) break;
+                moved = true;
+                scroll(x - fingerX, y - fingerY);
+                event(3, 0, wire(x), wire(y));
+                fingerX = x;
+                fingerY = y;
+                break;
+            case MotionEvent.ACTION_UP:
+                event(5, 0, wire(x), wire(y));
+                if (!moved && !interrupted) {
+                    performClick();
+                    if (typing) showKeyboard();
+                }
+                break;
+            case MotionEvent.ACTION_CANCEL:
+                event(12, 0, 0, 0);
+                break;
+            default:
+        }
+        gestures.onTouchEvent(e);
+        // A glide still needs to know which part it moves.
+        if (e.getActionMasked() == MotionEvent.ACTION_UP && scroller.isFinished()) leave();
+        return true;
+    }
     @Override public boolean performClick() { super.performClick(); return true; }
     @Override public void computeScroll() {
-        if (!scroller.computeScrollOffset()) return;
+        if (scroller.isFinished()) return;
+        scroller.computeScrollOffset();
         int x = scroller.getCurrX(), y = scroller.getCurrY();
         scroll(x - lastX, y - lastY);
         lastX = x;
         lastY = y;
-        postInvalidateOnAnimation();
+        if (scroller.isFinished()) leave();
+        else postInvalidateOnAnimation();
     }
     private class Touch extends GestureDetector.SimpleOnGestureListener {
-        @Override public boolean onDown(MotionEvent e) {
-            interrupted = !scroller.isFinished();
-            scroller.forceFinished(true);
-            event(3, 0, wire(e.getX()), wire(e.getY()));
-            return true;
-        }
-        @Override public boolean onSingleTapUp(MotionEvent e) {
-            if (!interrupted) {
-                int x = wire(e.getX()), y = wire(e.getY());
-                event(4, 0, x, y);
-                event(5, 0, x, y);
-                performClick();
-                if (typing) showKeyboard();
-            }
-            return true;
-        }
+        @Override public boolean onDown(MotionEvent e) { return true; }
         @Override public void onLongPress(MotionEvent e) {
+            if (moved || interrupted) return;
             int x = wire(e.getX()), y = wire(e.getY());
+            // Ends the press, so lifting the finger doesn't click as well.
+            scroll(0, 0);
             event(4, 1 << 16, x, y);
             event(5, 1 << 16, x, y);
-        }
-        @Override public boolean onScroll(MotionEvent from, MotionEvent to, float dx, float dy) {
-            scroll(-dx, -dy);
-            return true;
         }
         @Override public boolean onFling(MotionEvent from, MotionEvent to, float vx, float vy) {
             lastX = lastY = 0;
@@ -174,6 +204,14 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
             else view.ime().hideSoftInputFromWindow(view.getWindowToken(), 0);
         });
     }
+    private static void onSecret(boolean on) {
+        dispatch(view -> {
+            if (view.secret == on) return;
+            view.secret = on;
+            if (view.typing) view.ime().restartInput(view);
+        });
+    }
+    /** For ordinary fields. Password fields always get the password keyboard. */
     public void setInputType(int type) {
         inputType = type;
         if (typing) ime().restartInput(this);
@@ -185,7 +223,7 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
     }
     @Override public boolean onCheckIsTextEditor() { return true; }
     @Override public InputConnection onCreateInputConnection(EditorInfo info) {
-        info.inputType = inputType;
+        info.inputType = secret ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD : inputType;
         info.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_DONE;
         return new BaseInputConnection(this, false) {
             @Override public boolean commitText(CharSequence text, int at) {
