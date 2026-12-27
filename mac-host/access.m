@@ -1,1 +1,1 @@
-#include "../renderer/pkg/ui/mac/a11y_mac.m"
+#include "shell/mac/a11y_mac.m"

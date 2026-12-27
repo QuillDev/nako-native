@@ -3,9 +3,11 @@ Workspace {
     members: [
         "native", "desktop", "platform", "tls", "tls_check", "linux-host", "mac-host", "android-host", "android-view", "ui/kit/*", "ui/ui",
         "ui/gallery", "gallery-desktop", "gallery-native", "gallery-wasm",
-        "renderer/host", "renderer/android", "renderer/android_vulkan", "renderer/desktop", "renderer/gfx", "renderer/input", "renderer/paint", "renderer/presenter", "renderer/recovery",
-        "renderer/vulkan", "renderer/win32", "renderer/win32_vulkan", "renderer/x11", "renderer/x11_input",
-        "renderer/x11_text", "renderer/x11_vulkan", "renderer/appkit", "renderer/metal", "renderer/metal_frame"
+        "window/host", "window/desktop", "window/input", "window/appkit",
+        "window/android", "window/android_input", "window/android_vulkan",
+        "window/win32", "window/win32_vulkan", "window/x11", "window/x11_input", "window/x11_text", "window/x11_vulkan",
+        "renderer/gfx", "renderer/paint", "renderer/presenter", "renderer/recovery", "renderer/vulkan", "renderer/metal", "renderer/metal_frame",
+        "examples/check", "examples/counter", "examples/gallery", "examples/touch",
     ]
     grants: [
         Grant { via: ["http", "schedule"], caps: [.Clock] }
