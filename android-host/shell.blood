@@ -157,7 +157,11 @@ fn release() needs { std.Unsafe, Native, Text } {
         Text.forget(s.text)
         Text.destroy(s.text)
         s.text = 0
-        if s.win != 0 { Native.release(s.win); s.win = 0 }
+        // The activity lends its surface once, so leave it for the next window to open.
+        if s.win != 0 {
+            if s.moved { Native.release(s.win) } else { s.next = s.win; s.moved = true }
+            s.win = 0
+        }
         wake()
     }
 }
