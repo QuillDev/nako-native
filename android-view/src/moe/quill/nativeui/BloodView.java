@@ -4,14 +4,27 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.PixelFormat;
+import android.graphics.Rect;
+import android.graphics.RectF;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputType;
+import android.util.SparseArray;
+import android.view.ActionMode;
 import android.view.GestureDetector;
+import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
+import android.view.Menu;
+import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
+import android.view.View;
 import android.view.ViewConfiguration;
+import android.view.ViewStructure;
+import android.view.autofill.AutofillManager;
+import android.view.autofill.AutofillValue;
 import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
@@ -19,6 +32,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.OverScroller;
 
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
 
@@ -27,6 +41,8 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
     static { System.loadLibrary("nako_host"); }
     private static volatile BloodView current;
     private static Thread app;
+    /** Outlives the view, like the app that sends its changes. Only for the UI thread. */
+    private static final Fields fields = new Fields();
     private static native void runApp();
     private static native void window(Surface surface, int width, int height, float scale);
     public static native void event(int kind, int mods, int a, int b);
@@ -38,7 +54,12 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
     private final OverScroller scroller;
     private int lastX, lastY;
     private float fingerX, fingerY;
-    private boolean interrupted, moved;
+    private boolean interrupted, moved, held;
+    private ActionMode menu;
+    /** The field under the finger when it went down. The page can move once the keyboard opens. */
+    private Fields.Node pressed;
+    private Fields.Node filling;
+    private boolean signingIn;
     private boolean typing;
     private boolean secret;
     private int inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
@@ -54,6 +75,7 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
         getHolder().addCallback(this);
         setFocusableInTouchMode(true);
         setDefaultFocusHighlightEnabled(false);
+        setImportantForAutofill(IMPORTANT_FOR_AUTOFILL_YES);
         scroller = new OverScroller(context);
         gestures = new GestureDetector(context, new Touch());
     }
@@ -134,13 +156,16 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
                 // Touching a page that still glides only stops it.
                 interrupted = !scroller.isFinished();
                 scroller.forceFinished(true);
-                moved = false;
+                moved = held = false;
+                pressed = fields.at(x / scale(), y / scale());
+                closeMenu();
                 fingerX = x;
                 fingerY = y;
                 event(3, 0, wire(x), wire(y));
                 if (!interrupted) event(4, 0, wire(x), wire(y));
                 break;
             case MotionEvent.ACTION_MOVE:
+                if (held) break;
                 if (!moved && Math.hypot(x - fingerX, y - fingerY) < ViewConfiguration.get(getContext()).getScaledTouchSlop()) break;
                 moved = true;
                 scroll(x - fingerX, y - fingerY);
@@ -149,6 +174,7 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
                 fingerY = y;
                 break;
             case MotionEvent.ACTION_UP:
+                if (held) break;
                 event(5, 0, wire(x), wire(y));
                 if (!moved && !interrupted) {
                     performClick();
@@ -181,6 +207,15 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
         @Override public void onLongPress(MotionEvent e) {
             if (moved || interrupted) return;
             int x = wire(e.getX()), y = wire(e.getY());
+            Fields.Node field = pressed == null ? null : fields.find(pressed.id);
+            if (field != null) {
+                held = true;
+                event(5, 0, x, y);
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                if (typing) showKeyboard();
+                openMenu(field);
+                return;
+            }
             // Ends the press, so lifting the finger doesn't click as well.
             scroll(0, 0);
             event(4, 1 << 16, x, y);
@@ -192,6 +227,116 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
                     Integer.MIN_VALUE, Integer.MAX_VALUE);
             postInvalidateOnAnimation();
             return true;
+        }
+    }
+
+    private Rect pixels(Fields.Node field) {
+        RectF at = fields.bounds(field);
+        float s = scale();
+        return new Rect(Math.round(at.left * s), Math.round(at.top * s), Math.round(at.right * s), Math.round(at.bottom * s));
+    }
+    /** Presses a key with Ctrl, which edits the focused field. */
+    private static void shortcut(char key) { event(7, 1, key, 0); }
+    private void closeMenu() { if (menu != null) menu.finish(); }
+    private void openMenu(Fields.Node field) {
+        menu = startActionMode(new ActionMode.Callback2() {
+            private boolean selected;
+            @Override public boolean onCreateActionMode(ActionMode mode, Menu items) { return true; }
+            @Override public boolean onPrepareActionMode(ActionMode mode, Menu items) {
+                items.clear();
+                if (selected && !field.secret()) {
+                    items.add(0, android.R.id.cut, 0, android.R.string.cut);
+                    items.add(0, android.R.id.copy, 1, android.R.string.copy);
+                }
+                if (getContext().getSystemService(ClipboardManager.class).hasPrimaryClip())
+                    items.add(0, android.R.id.paste, 2, android.R.string.paste);
+                if (!selected && !field.value.isEmpty()) items.add(0, android.R.id.selectAll, 3, android.R.string.selectAll);
+                return true;
+            }
+            @Override public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
+                int id = item.getItemId();
+                if (id == android.R.id.selectAll) {
+                    shortcut('a');
+                    selected = true;
+                    mode.invalidate();
+                    return true;
+                }
+                shortcut(id == android.R.id.paste ? 'v' : id == android.R.id.cut ? 'x' : 'c');
+                mode.finish();
+                return true;
+            }
+            @Override public void onDestroyActionMode(ActionMode mode) { menu = null; }
+            @Override public void onGetContentRect(ActionMode mode, View view, Rect out) {
+                Fields.Node now = fields.find(field.id);
+                out.set(pixels(now == null ? field : now));
+            }
+        }, ActionMode.TYPE_FLOATING);
+    }
+
+    private static boolean onTree(byte[] change) {
+        return new Handler(Looper.getMainLooper()).post(() -> {
+            fields.apply(change);
+            if (current != null) current.fieldsChanged();
+        });
+    }
+    /** Tells the password manager which field is being filled in. */
+    private void fieldsChanged() {
+        if (menu != null) menu.invalidateContentRect();
+        AutofillManager autofill = getContext().getSystemService(AutofillManager.class);
+        if (autofill == null) return;
+        List<Fields.Node> all = fields.editable();
+        boolean login = Fields.username(all) != null;
+        // A login that has left the screen was sent or given up.
+        if (signingIn && !login) autofill.cancel();
+        signingIn = login;
+        Fields.Node now = login ? fields.focused() : null;
+        Fields.Node was = filling;
+        filling = now;
+        if (was != null && (now == null || now.id != was.id)) autofill.notifyViewExited(this, was.key());
+        if (now == null) return;
+        if (was == null || now.id != was.id) {
+            Rect at = pixels(now);
+            int[] corner = new int[2];
+            getLocationOnScreen(corner);
+            at.offset(corner[0], corner[1]);
+            autofill.notifyViewEntered(this, now.key(), at);
+        } else if (!now.value.equals(was.value)) {
+            autofill.notifyValueChanged(this, now.key(), AutofillValue.forText(now.value));
+        }
+    }
+    @Override public void onProvideAutofillVirtualStructure(ViewStructure structure, int flags) {
+        List<Fields.Node> all = fields.editable();
+        Fields.Node username = Fields.username(all), focused = fields.focused();
+        structure.setChildCount(all.size());
+        for (int i = 0; i < all.size(); i++) {
+            Fields.Node field = all.get(i);
+            Rect at = pixels(field);
+            ViewStructure out = structure.newChild(i);
+            out.setAutofillId(structure.getAutofillId(), field.key());
+            out.setAutofillType(AUTOFILL_TYPE_TEXT);
+            out.setClassName("android.widget.EditText");
+            out.setDimens(at.left, at.top, 0, 0, at.width(), at.height());
+            out.setVisibility(VISIBLE);
+            out.setEnabled(true);
+            out.setFocusable(true);
+            out.setFocused(field == focused);
+            out.setHint(field.label);
+            out.setInputType(field.secret() ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD : InputType.TYPE_CLASS_TEXT);
+            // The app only shares a password as dots, which must not be saved as one.
+            if (field.secret()) out.setAutofillHints(new String[] {AUTOFILL_HINT_PASSWORD});
+            else {
+                if (field == username) out.setAutofillHints(new String[] {AUTOFILL_HINT_USERNAME});
+                out.setAutofillValue(AutofillValue.forText(field.value));
+            }
+        }
+    }
+    @Override public void autofill(SparseArray<AutofillValue> values) {
+        for (Fields.Node field : fields.editable()) {
+            AutofillValue value = values.get(field.key());
+            if (value == null || !value.isText()) continue;
+            event(17, 2, (int) field.id, (int) (field.id >>> 32));
+            shortcut('a');
+            value.getTextValue().toString().codePoints().forEach(c -> event(8, 0, 0, c));
         }
     }
 

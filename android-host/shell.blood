@@ -33,6 +33,8 @@ pub extern service Native {
     fn field(active: bool) = "ui_android_on_field";
     /// Comes before `field`. Whether the field that takes text is a password.
     fn secret(on: bool) = "ui_android_on_secret";
+    /// What is on screen, as the changes since the last call.
+    fn tree(change: [u8]) -> bool = "ui_android_on_tree";
     fn theme(light: bool) = "ui_android_on_theme";
     fn raise() = "ui_android_on_raise";
     fn paste(mut out: [u8]) -> u64 = "ui_android_clipboard_read";
@@ -182,7 +184,7 @@ fn frame(flags: u64) -> Option<State> needs { std.Unsafe, Native } {
     }
 }
 
-@export("blood_ui_capabilities") pub fn capabilities() -> u64 { ui.CAP_TRIS | ui.CAP_UI_SCALE | ui.CAP_IME }
+@export("blood_ui_capabilities") pub fn capabilities() -> u64 { ui.CAP_TRIS | ui.CAP_UI_SCALE | ui.CAP_IME | ui.CAP_A11Y }
 @export("blood_ui_now_ns") pub fn now_ns() -> u64 needs { Native } { now() }
 @export("blood_ui_set_renderer") pub fn set_renderer(kind: u64) -> u64 {
     provide { std.Unsafe } { provide { Native } {
