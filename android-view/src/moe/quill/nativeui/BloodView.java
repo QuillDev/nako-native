@@ -9,13 +9,11 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
 import android.util.SparseArray;
-import android.view.GestureDetector;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
-import android.view.ViewConfiguration;
 import android.view.ViewStructure;
 import android.view.autofill.AutofillManager;
 import android.view.autofill.AutofillValue;
@@ -23,7 +21,6 @@ import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
-import android.widget.OverScroller;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -44,12 +41,11 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
     private final ConcurrentLinkedQueue<byte[]> inbox = new ConcurrentLinkedQueue<>();
     private final Consumer<byte[]> listener;
     private final boolean transparent;
-    private final GestureDetector gestures;
-    private final OverScroller scroller;
-    private int lastX, lastY;
-    private float fingerX, fingerY;
-    private boolean interrupted, moved, held;
     private final FieldMenu menu = new FieldMenu(this, fields, BloodView::event, () -> { if (this.typing) showKeyboard(); });
+    private final Fingers fingers = new Fingers(this, menu, BloodView::event, new Fingers.Host() {
+        @Override public float scale() { return BloodView.this.scale(); }
+        @Override public void tapped() { if (typing) showKeyboard(); }
+    });
     private Fields.Node filling;
     private boolean signingIn;
     private boolean typing;
@@ -68,8 +64,6 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
         setFocusableInTouchMode(true);
         setDefaultFocusHighlightEnabled(false);
         setImportantForAutofill(IMPORTANT_FOR_AUTOFILL_YES);
-        scroller = new OverScroller(context);
-        gestures = new GestureDetector(context, new Touch());
     }
 
     @Override protected void onAttachedToWindow() {
@@ -135,84 +129,8 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
         if (current == this) window(null, 0, 0, 1f);
     }
 
-    private int wire(float pixels) { return Math.round(pixels * 16 / scale()); }
-    /** Precise, and made by a finger. The kit lets a control being dragged keep it. */
-    private void scroll(float dx, float dy) { event(6, 3 << 22, wire(dx), wire(dy)); }
-    /** No finger is over anything any more. */
-    private void leave() { event(3, 0, -16, -16); }
-    /** A finger presses, then scrolls once it moves. */
-    @Override public boolean onTouchEvent(MotionEvent e) {
-        float x = e.getX(), y = e.getY();
-        switch (e.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
-                // Touching a page that still glides only stops it.
-                interrupted = !scroller.isFinished();
-                scroller.forceFinished(true);
-                moved = held = false;
-                menu.press(x, y, scale());
-                fingerX = x;
-                fingerY = y;
-                event(3, 0, wire(x), wire(y));
-                if (!interrupted) event(4, 0, wire(x), wire(y));
-                break;
-            case MotionEvent.ACTION_MOVE:
-                if (held) break;
-                if (!moved && Math.hypot(x - fingerX, y - fingerY) < ViewConfiguration.get(getContext()).getScaledTouchSlop()) break;
-                moved = true;
-                scroll(x - fingerX, y - fingerY);
-                event(3, 0, wire(x), wire(y));
-                fingerX = x;
-                fingerY = y;
-                break;
-            case MotionEvent.ACTION_UP:
-                if (held) break;
-                event(5, 0, wire(x), wire(y));
-                if (!moved && !interrupted) {
-                    performClick();
-                    if (typing) showKeyboard();
-                }
-                break;
-            case MotionEvent.ACTION_CANCEL:
-                event(12, 0, 0, 0);
-                break;
-            default:
-        }
-        gestures.onTouchEvent(e);
-        // A glide still needs to know which part it moves.
-        if (e.getActionMasked() == MotionEvent.ACTION_UP && scroller.isFinished()) leave();
-        return true;
-    }
+    @Override public boolean onTouchEvent(MotionEvent e) { return fingers.touch(e); }
     @Override public boolean performClick() { super.performClick(); return true; }
-    @Override public void computeScroll() {
-        if (scroller.isFinished()) return;
-        scroller.computeScrollOffset();
-        int x = scroller.getCurrX(), y = scroller.getCurrY();
-        scroll(x - lastX, y - lastY);
-        lastX = x;
-        lastY = y;
-        if (scroller.isFinished()) leave();
-        else postInvalidateOnAnimation();
-    }
-    private class Touch extends GestureDetector.SimpleOnGestureListener {
-        @Override public boolean onDown(MotionEvent e) { return true; }
-        @Override public void onLongPress(MotionEvent e) {
-            if (moved || interrupted) return;
-            int x = wire(e.getX()), y = wire(e.getY());
-            held = menu.hold(e.getX(), e.getY(), scale());
-            if (held) return;
-            // Ends the press, so lifting the finger doesn't click as well.
-            scroll(0, 0);
-            event(4, 1 << 16, x, y);
-            event(5, 1 << 16, x, y);
-        }
-        @Override public boolean onFling(MotionEvent from, MotionEvent to, float vx, float vy) {
-            lastX = lastY = 0;
-            scroller.fling(0, 0, (int) vx, (int) vy, Integer.MIN_VALUE, Integer.MAX_VALUE,
-                    Integer.MIN_VALUE, Integer.MAX_VALUE);
-            postInvalidateOnAnimation();
-            return true;
-        }
-    }
 
     private Rect pixels(Fields.Node field) { return fields.pixels(field, scale()); }
     /** Presses a key with Ctrl, which edits the focused field. */
