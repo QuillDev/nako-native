@@ -1,0 +1,17 @@
+/// Dispatch through the host transport. A queued request is not a permission grant.
+namespace nako.native
+
+pub fn request_bluetooth(ticket: i64, post: |[u8]| -> bool from { post }) -> bool {
+    post(nako.platform.bluetooth_request(ticket))
+}
+
+/// Only the caller that requested a snapshot may consume it. A stale reply has no status.
+pub fn bluetooth_status(bytes: [u8], ticket: i64) -> Option<nako.platform.BluetoothStatus> {
+    let .Some((id, status)) = nako.platform.bluetooth_reply(bytes) else { return .None }
+    if id == ticket { .Some(status) } else { .None }
+}
+
+/// Ask the host to show its QR preview. Raw results go to its local acceptance callback.
+pub fn request_qr(ticket: i64, post: |[u8]| -> bool from { post }) -> bool {
+    post(nako.platform.qr_request(ticket))
+}
