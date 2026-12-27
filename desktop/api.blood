@@ -6,7 +6,6 @@ pub shareable extern service Dialogs {
     @target(os: "windows") fn free(p: u64) = "free";
     @target(os: "windows") fn copy_out(@ptr mut dst: [u8], src: u64, size: u64) -> u64 = "memcpy";
     @target(os: "windows") fn copy_wide(dst: u64, @ptr src: [u16], size: u64) -> u64 = "memcpy";
-    @target(os: "windows") fn setting(key: u64, @ptr path: [u16], @ptr name: [u16], flags: u32, kind: u64, @ptr mut value: [u32], @ptr mut size: [u32]) -> i32 = "RegGetValueW";
 
     @target(os: "windows") fn stream(index: u32) -> u64 = "__acrt_iob_func";
     @target(os: "windows") fn log(@ptr data: [u8], size: u64, n: u64, stream: u64) -> u64 = "fwrite";
