@@ -57,6 +57,11 @@ priv fn notify(name: std.ffi.CStr, on: bool) -> i32 needs { std.Unsafe, Activity
     Jni.call_void(slot(c.env, 143), c.env, c.class, c.method, [flag(on)])
     if threw(c.env) { 0 } else { 1 }
 }
+priv fn ask(name: std.ffi.CStr) -> bool needs { std.Unsafe, Activity, Jni } {
+    let .Some(c) = call(name, c"()Z") else { return false }
+    let yes = Jni.call_bool(slot(c.env, 119), c.env, c.class, c.method, [])
+    !threw(c.env) && yes != 0
+}
 priv fn array(env: u64, bytes: [u8]) -> u64 needs { std.Unsafe, Jni } {
     if bytes.len() > std.i32.MAX.to_u64() { return 0 }
     let n = bytes.len().to_i32()
@@ -118,6 +123,9 @@ pub fn event(kind: i32, mods: i32, a: i32, b: i32) needs { std.Unsafe, Surface }
 @export("ui_android_on_raise") pub fn raise() {}
 @export("ui_android_on_renew") pub fn renew() {
     provide { std.Unsafe } { provide { Activity, Jni } { let _ = notify(c"renew", true) } }
+}
+@export("ui_android_transparent") pub fn transparent() -> bool {
+    provide { std.Unsafe } { provide { Activity, Jni } { ask(c"seeThrough") } }
 }
 @export("ui_android_clipboard_read") pub fn paste(mut out: [u8]) -> u64 {
     provide { std.Unsafe } { provide { Activity, Jni } {

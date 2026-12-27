@@ -32,6 +32,7 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
 
     private final ConcurrentLinkedQueue<byte[]> inbox = new ConcurrentLinkedQueue<>();
     private final Consumer<byte[]> listener;
+    private final boolean transparent;
     private final GestureDetector gestures;
     private final OverScroller scroller;
     private int lastX, lastY;
@@ -42,6 +43,7 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
     public BloodView(Context context, Consumer<byte[]> listener, boolean transparent) {
         super(context);
         this.listener = listener;
+        this.transparent = transparent;
         if (transparent) {
             setZOrderMediaOverlay(true);
             getHolder().setFormat(PixelFormat.TRANSLUCENT);
@@ -70,6 +72,10 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
     public void send(byte[] bytes) {
         inbox.add(bytes.clone());
         if (current == this) event(1, 0, 0, 0);
+    }
+    private static boolean seeThrough() {
+        BloodView view = current;
+        return view != null && view.transparent;
     }
     private static byte[] next() {
         BloodView view = current;
