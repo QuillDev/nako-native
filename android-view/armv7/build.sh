@@ -41,14 +41,16 @@ for f in "$obj"/*.o; do "$bin/llvm-objcopy" --wildcard --set-symbol-visibility '
   -Wl,--version-script="$obj"/names "$obj"/*.o "$deps"/lib/lib{harfbuzz,freetype}.a -landroid -llog -ldl -lm -lz -o "$out/libnako_native.so"
 
 # Blood spells every address as 64 bits. Keep the IR it compiles, narrow its calls into C and link that.
+# keep-ir.sh stores IR where Blood expects objects, so these builds have their own cache, one per compiler.
 ir=$obj/ir
-mkdir "$ir" "$obj/cache"
+mkdir "$ir"
 cd "$root"
-XDG_CACHE_HOME=$obj/cache "$BLOOD" pkg fetch >/dev/null
-XDG_CACHE_HOME=$obj/cache CAPTURE=$ir BLOOD_CC=$here/keep-ir.sh "$BLOOD" build "$package" --target android-armv7 --emit cdylib -o "$obj/unused.so" >"$obj/log" 2>&1 || true
-# Blood compiles everything, then refuses to link 32-bit objects. Any other failure is real.
-grep -q 'malformed or unsupported ELF header' "$obj/log" || { cat "$obj/log"; exit 1; }
-for f in "$ir"/*.ll; do grep -q '^target triple = "armv7a' "$f" || rm "$f"; done
+key=$(cat "$(command -v "$BLOOD")" ${BLOOD_STD_STORE:+"$BLOOD_STD_STORE/sysroot.k2"} | sha256sum | cut -d' ' -f1)
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/nako-android-armv7/$key
+mkdir -p "$cache"
+XDG_CACHE_HOME=$cache "$BLOOD" pkg fetch >/dev/null
+XDG_CACHE_HOME=$cache CAPTURE=$ir BLOOD_CC=$here/keep-ir.sh "$BLOOD" build "$package" --target android-armv7 --emit cdylib -o "$obj/unused.so" >"$obj/log" 2>&1 || { cat "$obj/log"; exit 1; }
+for f in "$ir"/*.o; do mv "$f" "${f%.o}.ll"; done
 python3 -I "$here/narrow.py" "$ir" >/dev/null
 # Each file calls small functions in others for every pixel, so optimize them together.
 lto=("$bin/clang" "--target=$target" -O2 -flto -fPIC)
