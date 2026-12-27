@@ -26,8 +26,8 @@ pub fn Window.next_with_modifiers(win: Window, wait: bool) -> Option<(input.Even
     win.window.next_with_modifiers(wait)
 }
 
-pub fn Window.upload(mut win: Window, slot: u64, move picture: paint.Bitmap) -> bool {
-    win.renderer.upload(slot, move picture)
+pub fn Window.upload(mut win: Window, slot: u64, move picture: paint.Bitmap, fine: bool = false) -> bool {
+    win.renderer.upload(slot, move picture, fine)
 }
 pub fn Window.forget(mut win: Window, slot: u64) -> bool { win.renderer.forget(slot) }
 /// Keep a mesh for scenes across device loss. An empty one frees the slot.

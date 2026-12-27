@@ -123,8 +123,8 @@ priv fn Renderer.retain(mut r: Renderer, move d: gfx.Renderer) needs { std.Unsaf
 }
 
 /// Retain tight RGBA pixels for CPU fallback and window or device replacement.
-pub fn Renderer.upload(mut r: Renderer, slot: u64, move picture: paint.Bitmap) -> bool {
-    r.resources.upload(slot, move picture)
+pub fn Renderer.upload(mut r: Renderer, slot: u64, move picture: paint.Bitmap, fine: bool = false) -> bool {
+    r.resources.upload(slot, move picture, fine)
 }
 
 pub fn Renderer.forget(mut r: Renderer, slot: u64) -> bool { r.resources.forget(slot) }
