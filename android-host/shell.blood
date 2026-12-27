@@ -28,6 +28,8 @@ pub extern service Native {
     fn acquire(window: u64) = "ANativeWindow_acquire";
     fn release(window: u64) = "ANativeWindow_release";
     fn renew() = "ui_android_on_renew";
+    /// Whether the activity draws something behind the window.
+    fn transparent() -> bool = "ui_android_transparent";
     fn field(active: bool) = "ui_android_on_field";
     fn theme(light: bool) = "ui_android_on_theme";
     fn raise() = "ui_android_on_raise";

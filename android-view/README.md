@@ -29,5 +29,6 @@ can be active per process. Its app thread survives Activity recreation.
    Create `new BloodView(context, bytes -> { /* consume on main */ }, false)`
    and attach it as content. Call `view.send(bytes)` to queue input for
    Blood. On recreation send a fresh snapshot and reject stale responses.
-   `true` requests a translucent SurfaceView above a media surface; the
-   renderer must also support alpha for the lower surface to show through.
+   `true` draws over the app's other surfaces, such as a video, which show
+   wherever the kit leaves the window uncovered. Keep it the same for every
+   view in one process.
