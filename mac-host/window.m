@@ -4,10 +4,9 @@
 #include "bridge.h"
 #define blood_ui_open shell_open
 #define blood_ui_capabilities shell_capabilities
-#include "../renderer/pkg/ui/mac/shell_mac.m"
+#include "shell/mac/shell_mac.m"
 #undef blood_ui_open
 #undef blood_ui_capabilities
-#include "../ui/kit/ui/ui_host_abi.h"
 
 uint64_t blood_ui_capabilities(void) {
     return UI_CAP_MAC_ALL & ~(UI_CAP_SHADER_RELOAD | UI_CAP_LAYER_OVERLAY);

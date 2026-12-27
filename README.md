@@ -10,6 +10,8 @@ Nako Native pins three independent building blocks into one ready-to-use workspa
 - **[Nako Platform](https://github.com/QuillDev/nako-platform)** (`platform/`): files, audio, media playback, processes, and system tray services.
 - **[Nako Renderer](https://github.com/QuillDev/nako-renderer)** (`renderer/`): GPU and CPU backends across Vulkan, Metal, WebGPU, Canvas 2D, and WebGL 2.
 
+`window/` owns the desktop and Android windows, input, event loops and the adapters that connect them to a drawing surface. The renderer never creates a window. For lower-level examples, see the Windows counter and gallery and the Android touch app in `examples/`.
+
 `tls/` is an optional client for https and secure WebSockets. It uses the system OpenSSL, or Blood's TLS on Windows. An app that adds it also copies `grants` from [workspace.blood](workspace.blood). `python3 tls_check/check.py` tests it on this machine only.
 
 On top of those, `nako.native` gives your app one clean API for Linux, macOS, Windows, Android, and browsers (WebAssembly).
@@ -43,3 +45,10 @@ To use Nako Native in your own app, add this repository as a submodule, include 
 In a browser, pass `transparent: true` to `createWindow` to show the page behind the canvas, such as a `<video>`, wherever the app draws nothing.
 
 For pixel art and single-line labels, opt in with `createWindow({ artwork: {} })` and provide the `native_artwork` export described in [the renderer guide](renderer/README.md#pixel-artwork). The host supplies the module and imports. Optional `load` and `resolve` callbacks handle custom sources. `window.artwork.snapshot(w, h, scale)` accepts offscreen UI lanes through `raster`; if `waiting` is set, await it and replay before calling `take()` for the bitmap.
+
+## Android window checks
+
+| Android renderer | Vulkan | CPU |
+|---|---|---|
+| `transparent`: see-through fills over another surface | Tested in the emulator, software driver | Tested in the emulator |
+| Redrawing only what changed | Not supported | Tested in the emulator, opaque window only |

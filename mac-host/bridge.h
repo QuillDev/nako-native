@@ -1,6 +1,6 @@
 #pragma once
 #import <Cocoa/Cocoa.h>
-#include "../renderer/pkg/ui/mac/ui_abi.h"
+#include "shell/mac/ui_abi.h"
 
 // No native code owns a Blood pointer. The handle names a thread-local box.
 uint64_t mac_frame_open(uint64_t layer);
