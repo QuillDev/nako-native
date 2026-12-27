@@ -221,8 +221,10 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
         ime().restartInput(this);
         ime().showSoftInput(this, 0);
     }
-    @Override public boolean onCheckIsTextEditor() { return true; }
+    @Override public boolean onCheckIsTextEditor() { return typing; }
     @Override public InputConnection onCreateInputConnection(EditorInfo info) {
+        // Otherwise Android can open the keyboard with no field to type in.
+        if (!typing) return null;
         info.inputType = secret ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD : inputType;
         info.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_DONE;
         return new BaseInputConnection(this, false) {
