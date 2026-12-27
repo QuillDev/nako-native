@@ -57,6 +57,8 @@ export function createAccess(canvas, typed, view, words, action, signal) {
       if (role === ROLE.textField) {
         if (el.value !== value) el.value = value
         el.readOnly = !!(flags & FLAG.readOnly)
+        // Its value is dots. The type tells the browser and screen readers it is a password.
+        el.type = flags & FLAG.secret ? 'password' : 'text'
       }
       const mixed = role === ROLE.switch && value === 'mixed'
       if (role === ROLE.switch) {
