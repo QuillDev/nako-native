@@ -50,7 +50,7 @@ For pixel art and single-line labels, opt in with `createWindow({ artwork: {} })
 
 Compile `android-host/kotlin/KeyboardSurfaceView.kt` with the activity. Extend `nako.android.KeyboardSurfaceView` and pass the host event callback `(kind, mods, a, b)`. Set `secret` before `field` for password inputs, set `multiline` for a multiline editor and call `tapped()` after a tap moves the caret. Set `shiftForNewline = true` only if the editor uses Shift+Enter for line breaks.
 
-For Android's own Cut, Copy, Paste and Select all on held text fields, also compile `Fields.java` and `FieldMenu.java` from `android-view/src`. Pass what `ui_android_on_tree` receives to `Fields.apply` on the UI thread, then call `FieldMenu.moved()`. Call `press` when a finger goes down and `hold` on a long press. A field the app draws itself joins in with `View.describe_field`. `BloodView` in `android-view` already does this.
+For Android's own Cut, Copy, Paste and Select all on held text fields, also compile `Fields.java` and `FieldMenu.java` from `android-view/src`. Pass what `ui_android_on_tree` receives to `Fields.apply` on the UI thread, then call `FieldMenu.moved()`. `Fingers.java` calls it and handles taps, scrolling, glides, swipes and pinches: pass it every touch event. Its `Host` picks whether a press lands at once or on lift. A field the app draws itself joins in with `View.describe_field`. `BloodView` in `android-view` already does this.
 
 ## Android window checks
 
