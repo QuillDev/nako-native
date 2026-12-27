@@ -1,0 +1,18 @@
+/// Streaming video behind a transparent window. The browser or phone plays it; the app sends orders and reads events.
+namespace nako.native
+
+pub bundle Streaming = { nako.platform.Streams }
+
+/// Opening replaces the video before it. Later orders for an older id do nothing.
+pub fn open_stream(what: nako.platform.StreamOpen) needs { Streaming } { nako.platform.stream_open(what) }
+/// Lets go of the last video while the next one gets ready.
+pub fn clear_stream(id: u32) needs { Streaming } { nako.platform.stream_clear(id) }
+pub fn close_stream(id: u32) needs { Streaming } { nako.platform.stream_close(id) }
+pub fn play_stream(id: u32, on: bool) needs { Streaming } { nako.platform.stream_play(id, on) }
+pub fn seek_stream(id: u32, seconds: f64) needs { Streaming } { nako.platform.stream_seek(id, seconds) }
+pub fn stream_rate(id: u32, rate: f64) needs { Streaming } { nako.platform.stream_rate(id, rate) }
+pub fn stream_volume(id: u32, level: f64) needs { Streaming } { nako.platform.stream_volume(id, level) }
+pub fn stream_captions(id: u32, track: Option<str>) needs { Streaming } { nako.platform.stream_captions(id, track) }
+pub fn stream_fullscreen(id: u32) needs { Streaming } { nako.platform.stream_fullscreen(id) }
+/// Reads one event from the host, or nothing when the message is about something else.
+pub fn stream_status(message: str) -> Option<nako.platform.StreamStatus> { nako.platform.stream_status(message) }
