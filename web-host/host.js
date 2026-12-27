@@ -6,7 +6,7 @@ const MAC = /Mac|iPhone|iPad/.test(navigator.platform), decoder = new TextDecode
 
 export function createHost(canvas, typed, draw, memory, addFiles, wake, flush, signal) {
   const listen = (target, kind, fn, options) => target.addEventListener(kind, fn, { ...options, signal })
-  const queue = [], held = { text: '', files: [], drop: '' }
+  const queue = [], held = { directTouch: false, text: '', files: [], drop: '' }
   let animating = false, missed = false, pinch = 0, wait = 33, over = false, at = [0, 0], ratio = 0
   const size = () => [innerWidth, innerHeight], now = () => BigInt(Math.round(performance.now() * 1e6))
   const push = (kind, mods = 0, a = 0, b = 0) => {
@@ -57,10 +57,45 @@ export function createHost(canvas, typed, draw, memory, addFiles, wake, flush, s
     point(EV.move, e)
     finger = { ...finger, moved: true, x: e.clientX, y: e.clientY, at: e.timeStamp, vx: 0.6 * finger.vx + 0.4 * dx / ms, vy: 0.6 * finger.vy + 0.4 * dy / ms }
   }
-  listen(canvas, 'pointermove', e => { if (e.pointerType !== 'touch') point(EV.move, e); else if (finger?.id === e.pointerId) slide(e) })
+  // Direct manipulation: a drag follows the finger, a pinch moves its center and rolls a Control-wheel there.
+  const touches = new Map()
+  function direct(e) {
+    if (e.pointerType !== 'touch') return false
+    const down = e.type === 'pointerdown'
+    if (!touches.size && !(down && held.directTouch && !finger)) return false
+    const span = () => {
+      const [a, b] = touches.values()
+      return Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY))
+    }
+    if (down) {
+      e.preventDefault(); halt(); canvas.setPointerCapture(e.pointerId)
+      touches.set(e.pointerId, e)
+      if (touches.size === 1) { point(EV.move, e); point(EV.down, e); return true }
+    } else if (!touches.has(e.pointerId)) return true
+    else if (e.type === 'pointercancel') { touches.clear(); push(EV.blur); return true }
+    else if (e.type === 'pointerup') {
+      touches.delete(e.pointerId)
+      if (!touches.size) { point(EV.up, e); return true }
+    } else {
+      const before = touches.size === 2 ? span() : 0
+      touches.set(e.pointerId, e)
+      if (!before) { if (touches.size === 1) point(EV.move, e); return true }
+      const [a, b] = touches.values()
+      push(EV.move, 0, (a.clientX + b.clientX) * 8, (a.clientY + b.clientY) * 8)
+      push(EV.scroll, PRECISE | 1, 0, 1600 * Math.log(span() / before))
+      return true
+    }
+    // Re-anchor the drag without clicking when the finger count changes.
+    push(EV.blur)
+    const [a, b = a] = touches.values()
+    push(EV.down, 1, (a.clientX + b.clientX) * 8, (a.clientY + b.clientY) * 8)
+    return true
+  }
+  listen(canvas, 'pointermove', e => { if (direct(e)) return; if (e.pointerType !== 'touch') point(EV.move, e); else if (finger?.id === e.pointerId) slide(e) })
   // Lifting a finger also leaves. A glide still needs to know which part it moves.
-  listen(canvas, 'pointerleave', () => { if (!gliding) leave() })
+  listen(canvas, 'pointerleave', () => { if (!gliding && !touches.size) leave() })
   listen(canvas, 'pointerdown', e => {
+    if (direct(e)) return
     e.preventDefault()
     const touch = e.pointerType === 'touch'
     if (touch && finger) return
@@ -72,8 +107,9 @@ export function createHost(canvas, typed, draw, memory, addFiles, wake, flush, s
     if (touch) { finger = { id: e.pointerId, x: e.clientX, y: e.clientY, at: e.timeStamp, vx: 0, vy: 0, moved: false }; point(EV.move, e) }
     if (still) point(EV.down, e, [0, 2, 1][e.button] << 16)
   })
-  listen(canvas, 'pointercancel', () => { finger = null; push(EV.blur) })
+  listen(canvas, 'pointercancel', e => { if (direct(e)) return; finger = null; push(EV.blur) })
   listen(canvas, 'pointerup', e => {
+    if (direct(e)) return
     const touch = e.pointerType === 'touch', was = finger
     if (touch && was?.id !== e.pointerId) return
     point(EV.up, e, [0, 2, 1][e.button] << 16)

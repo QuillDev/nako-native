@@ -18,6 +18,8 @@ pub shareable service Mobile {
     fn install(path: [u8]) -> i32;
     /// Whether a box with more than one line has the keyboard.
     fn typing(on: i32) -> i32;
+    /// Send finger drags as pointer moves and pinches as Control-wheel instead of scrolling.
+    fn direct_touch(on: i32);
     /// 1 when the phone is in its light theme.
     fn light() -> i32;
     /// Goes to the home screen, and leaves the app running.
@@ -39,6 +41,7 @@ pub layer Mobile.Absent: Mobile {
     fn hear(mut _out: [u8]) -> i32 { 0 }
     fn install(_path: [u8]) -> i32 { 0 }
     fn typing(_on: i32) -> i32 { 0 }
+    fn direct_touch(_on: i32) {}
     fn light() -> i32 { 0 }
     fn leave() -> i32 { 0 }
     fn front() -> i32 { 1 }
