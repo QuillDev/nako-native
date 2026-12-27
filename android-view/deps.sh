@@ -8,6 +8,7 @@ sdk=${ANDROID_HOME:-$HOME/.local/share/android-toolchain/sdk}
 export ANDROID_NDK_ROOT=${ANDROID_NDK_HOME:-$(ls -1d "$sdk"/ndk/* | sort -V | tail -n 1)}
 export PATH=$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64/bin:$PATH
 api=29
+target=${NAKO_ANDROID_TARGET:-aarch64-linux-android}
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 cd "$tmp"
 get() { curl -fsSL --max-time 300 -o "$1" "$3"; echo "$2  $1" | sha256sum -c --quiet; }
@@ -17,12 +18,12 @@ mkdir -p ft hb obj "$out"/{lib,include}
 tar xzf ft.tar.gz -C ft --strip-components 1
 tar xzf hb.tar.gz -C hb --strip-components 1
 
-cc=(clang "--target=aarch64-linux-android$api" -O2 -fPIC)
+cc=(clang "--target=$target$api" -O2 -fPIC)
 for f in autofit/autofit cff/cff base/ftbase base/ftbbox base/ftbitmap base/ftdebug base/ftglyph gzip/ftgzip base/ftinit base/ftmm base/ftsystem psaux/psaux pshinter/pshinter psnames/psnames raster/raster sfnt/sfnt smooth/smooth truetype/truetype; do
   "${cc[@]}" -DFT2_BUILD_LIBRARY '-DFT_CONFIG_MODULES_H=<nako_ftmodule.h>' -I"$here/inc" -Ift/include -c "ft/src/$f.c" -o "obj/${f##*/}.o"
 done
 llvm-ar rcs "$out/lib/libfreetype.a" obj/*.o
-clang++ "--target=aarch64-linux-android$api" -O2 -fPIC -std=c++17 -fno-exceptions -fno-rtti -DHAVE_FREETYPE=1 -Ift/include -c hb/src/harfbuzz.cc -o harfbuzz.o
+clang++ "--target=$target$api" -O2 -fPIC -std=c++17 -fno-exceptions -fno-rtti -DHAVE_FREETYPE=1 -Ift/include -c hb/src/harfbuzz.cc -o harfbuzz.o
 llvm-ar rcs "$out/lib/libharfbuzz.a" harfbuzz.o
 
 mkdir -p "$out/include/harfbuzz" "$out/include/freetype2"
