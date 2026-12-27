@@ -120,6 +120,9 @@ pub fn event(kind: i32, mods: i32, a: i32, b: i32) needs { std.Unsafe, Surface }
 @export("ui_android_on_secret") pub fn secret(on: bool) {
     provide { std.Unsafe } { provide { Activity, Jni } { let _ = notify(c"onSecret", on) } }
 }
+@export("ui_android_on_tree") pub fn tree(change: [u8]) -> bool {
+    provide { std.Unsafe } { provide { Activity, Jni } { deliver(c"onTree", change) } }
+}
 @export("ui_android_on_theme") pub fn theme(on: bool) {
     provide { std.Unsafe } { provide { Activity, Jni } { let _ = notify(c"onTheme", on) } }
 }

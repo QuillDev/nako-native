@@ -23,6 +23,27 @@ namespace android_host
 @export("blood_ui_clipboard_write") pub fn copy(id: u64, text: [u8]) -> u64 needs { Native } {
     if id == HOST && Native.copy(text) { 1 } else { 0 }
 }
+fn put(mut out: Vec<u8>, v: u64, bytes: u64) { for i in 0..bytes { out.push(((v >> (8 * i)) & 255).to_u8()) } }
+/// Little-endian counts and focus, then each changed node, each removed id and the text they point into.
+@export("blood_ui_a11y_update") pub fn a11y_update(id: u64, nodes: [ui.engine.A11yNode], removed: [u64], text: [u8], focus: u64, focus_changed: u64) -> u64 needs { Native } {
+    if id != HOST { return 0 }
+    let out: Vec<u8> = []
+    put(mut out, nodes.len(), 4)
+    put(mut out, removed.len(), 4)
+    put(mut out, focus_changed, 4)
+    put(mut out, focus, 8)
+    for n in nodes {
+        put(mut out, n.id, 8)
+        put(mut out, n.parent, 8)
+        for side in [n.x, n.y, n.w, n.h] { put(mut out, side.to_bits().to_u64(), 4) }
+        for at in [n.label_at, n.label_len, n.value_at, n.value_len] { put(mut out, at.to_u64(), 4) }
+        out.push(n.role)
+        out.push(n.flags)
+    }
+    for gone in removed { put(mut out, gone, 8) }
+    for b in text { out.push(b) }
+    if Native.tree(out.view_of()) { 1 } else { 0 }
+}
 @export("blood_ui_window_state") pub fn window_state(_id: u64) -> u64 { 1 }
 @export("blood_ui_ui_scale") pub fn ui_scale(_id: u64) -> f32 { 1.0 }
 @export("blood_ui_set_ui_scale") pub fn set_ui_scale(_id: u64, milli: u64) -> u64 { if milli == 1000 { 1 } else { 0 } }
@@ -62,7 +83,6 @@ namespace android_host
 @export("blood_ui_launch_prev_pid") pub fn launch_prev_pid(_host: u64) -> i32 { 0 }
 @export("blood_ui_reload_shaders") pub fn reload_shaders(_host: u64, _msl: [u8]) -> u64 { 0 }
 @export("blood_ui_shader_reload_status") pub fn shader_reload_status(_host: u64, mut _msg_out: [u8]) -> u64 { 0 }
-@export("blood_ui_a11y_update") pub fn a11y_update(_host: u64, _nodes: [ui.engine.A11yNode], _removed: [u64], _text_bytes: [u8], _focus_id: u64, _focus_changed: u64) -> u64 { 0 }
 @export("blood_ui_a11y_announce") pub fn a11y_announce(_host: u64, _text: [u8], _polite: u64) -> u64 { 0 }
 @export("blood_ui_ime_preedit") pub fn ime_preedit(_host: u64, mut _out: [u8]) -> u64 { 0 }
 @export("blood_ui_ime_commit") pub fn ime_commit(_host: u64, mut _out: [u8]) -> u64 { 0 }
