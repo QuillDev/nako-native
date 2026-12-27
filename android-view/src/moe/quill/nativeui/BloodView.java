@@ -5,22 +5,16 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
-import android.graphics.RectF;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
 import android.util.SparseArray;
-import android.view.ActionMode;
 import android.view.GestureDetector;
-import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
-import android.view.Menu;
-import android.view.MenuItem;
 import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
-import android.view.View;
 import android.view.ViewConfiguration;
 import android.view.ViewStructure;
 import android.view.autofill.AutofillManager;
@@ -55,9 +49,7 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
     private int lastX, lastY;
     private float fingerX, fingerY;
     private boolean interrupted, moved, held;
-    private ActionMode menu;
-    /** The field under the finger when it went down. The page can move once the keyboard opens. */
-    private Fields.Node pressed;
+    private final FieldMenu menu = new FieldMenu(this, fields, BloodView::event, () -> { if (this.typing) showKeyboard(); });
     private Fields.Node filling;
     private boolean signingIn;
     private boolean typing;
@@ -157,8 +149,7 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
                 interrupted = !scroller.isFinished();
                 scroller.forceFinished(true);
                 moved = held = false;
-                pressed = fields.at(x / scale(), y / scale());
-                closeMenu();
+                menu.press(x, y, scale());
                 fingerX = x;
                 fingerY = y;
                 event(3, 0, wire(x), wire(y));
@@ -207,15 +198,8 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
         @Override public void onLongPress(MotionEvent e) {
             if (moved || interrupted) return;
             int x = wire(e.getX()), y = wire(e.getY());
-            Fields.Node field = pressed == null ? null : fields.find(pressed.id);
-            if (field != null) {
-                held = true;
-                event(5, 0, x, y);
-                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                if (typing) showKeyboard();
-                openMenu(field);
-                return;
-            }
+            held = menu.hold(e.getX(), e.getY(), scale());
+            if (held) return;
             // Ends the press, so lifting the finger doesn't click as well.
             scroll(0, 0);
             event(4, 1 << 16, x, y);
@@ -230,48 +214,9 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
         }
     }
 
-    private Rect pixels(Fields.Node field) {
-        RectF at = fields.bounds(field);
-        float s = scale();
-        return new Rect(Math.round(at.left * s), Math.round(at.top * s), Math.round(at.right * s), Math.round(at.bottom * s));
-    }
+    private Rect pixels(Fields.Node field) { return fields.pixels(field, scale()); }
     /** Presses a key with Ctrl, which edits the focused field. */
     private static void shortcut(char key) { event(7, 1, key, 0); }
-    private void closeMenu() { if (menu != null) menu.finish(); }
-    private void openMenu(Fields.Node field) {
-        menu = startActionMode(new ActionMode.Callback2() {
-            private boolean selected;
-            @Override public boolean onCreateActionMode(ActionMode mode, Menu items) { return true; }
-            @Override public boolean onPrepareActionMode(ActionMode mode, Menu items) {
-                items.clear();
-                if (selected && !field.secret()) {
-                    items.add(0, android.R.id.cut, 0, android.R.string.cut);
-                    items.add(0, android.R.id.copy, 1, android.R.string.copy);
-                }
-                if (getContext().getSystemService(ClipboardManager.class).hasPrimaryClip())
-                    items.add(0, android.R.id.paste, 2, android.R.string.paste);
-                if (!selected && !field.value.isEmpty()) items.add(0, android.R.id.selectAll, 3, android.R.string.selectAll);
-                return true;
-            }
-            @Override public boolean onActionItemClicked(ActionMode mode, MenuItem item) {
-                int id = item.getItemId();
-                if (id == android.R.id.selectAll) {
-                    shortcut('a');
-                    selected = true;
-                    mode.invalidate();
-                    return true;
-                }
-                shortcut(id == android.R.id.paste ? 'v' : id == android.R.id.cut ? 'x' : 'c');
-                mode.finish();
-                return true;
-            }
-            @Override public void onDestroyActionMode(ActionMode mode) { menu = null; }
-            @Override public void onGetContentRect(ActionMode mode, View view, Rect out) {
-                Fields.Node now = fields.find(field.id);
-                out.set(pixels(now == null ? field : now));
-            }
-        }, ActionMode.TYPE_FLOATING);
-    }
 
     private static boolean onTree(byte[] change) {
         return new Handler(Looper.getMainLooper()).post(() -> {
@@ -281,7 +226,7 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
     }
     /** Tells the password manager which field is being filled in. */
     private void fieldsChanged() {
-        if (menu != null) menu.invalidateContentRect();
+        menu.moved();
         AutofillManager autofill = getContext().getSystemService(AutofillManager.class);
         if (autofill == null) return;
         List<Fields.Node> all = fields.editable();

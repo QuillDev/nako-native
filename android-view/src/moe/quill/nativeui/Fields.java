@@ -1,5 +1,6 @@
 package moe.quill.nativeui;
 
+import android.graphics.Rect;
 import android.graphics.RectF;
 
 import java.nio.ByteBuffer;
@@ -11,7 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 /** The text fields the app has on screen. Android can't see them, because the app draws them itself. */
-final class Fields {
+public final class Fields {
     private static final int TEXT_FIELD = 8, DISABLED = 8, READ_ONLY = 32, SECRET = 64;
 
     static final class Node {
@@ -30,7 +31,7 @@ final class Fields {
     private long focus;
 
     /** Reads what `blood_ui_a11y_update` in android-host writes. */
-    void apply(byte[] change) {
+    public void apply(byte[] change) {
         ByteBuffer in = ByteBuffer.wrap(change).order(ByteOrder.LITTLE_ENDIAN);
         int changed = in.getInt(), removed = in.getInt();
         boolean moved = in.getInt() != 0;
@@ -92,5 +93,9 @@ final class Fields {
             y += p.y;
         }
         return new RectF(x, y, x + n.w, y + n.h);
+    }
+    Rect pixels(Node n, float scale) {
+        RectF at = bounds(n);
+        return new Rect(Math.round(at.left * scale), Math.round(at.top * scale), Math.round(at.right * scale), Math.round(at.bottom * scale));
     }
 }
