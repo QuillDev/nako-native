@@ -1,6 +1,7 @@
 namespace nako.native
 
-pub fn supports_media(phone: bool) -> bool { !phone && std.os.target() is .Linux }
+pub fn supports_media(phone: bool) -> bool { !phone && (std.os.target() is .Windows || std.os.target() is .Linux) }
+pub fn supports_live_video(phone: bool) -> bool { !phone && std.os.target() is .Linux }
 
 pub fn open_media(id: u64, data: [u8], video: bool) -> bool needs { Playback } { nako.platform.Media.open(id, data, video) }
 pub fn close_media(id: u64) needs { Playback } { nako.platform.Media.close(id) }
