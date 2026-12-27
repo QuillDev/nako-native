@@ -38,6 +38,7 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
     private int lastX, lastY;
     private boolean interrupted;
     private boolean typing;
+    private boolean secret;
     private int inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
 
     public BloodView(Context context, Consumer<byte[]> listener, boolean transparent) {
@@ -174,6 +175,14 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
             else view.ime().hideSoftInputFromWindow(view.getWindowToken(), 0);
         });
     }
+    private static void onSecret(boolean on) {
+        dispatch(view -> {
+            if (view.secret == on) return;
+            view.secret = on;
+            if (view.typing) view.ime().restartInput(view);
+        });
+    }
+    /** For ordinary fields. Password fields always get the password keyboard. */
     public void setInputType(int type) {
         inputType = type;
         if (typing) ime().restartInput(this);
@@ -185,7 +194,7 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
     }
     @Override public boolean onCheckIsTextEditor() { return true; }
     @Override public InputConnection onCreateInputConnection(EditorInfo info) {
-        info.inputType = inputType;
+        info.inputType = secret ? InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD : inputType;
         info.imeOptions = EditorInfo.IME_FLAG_NO_FULLSCREEN | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_ACTION_DONE;
         return new BaseInputConnection(this, false) {
             @Override public boolean commitText(CharSequence text, int at) {

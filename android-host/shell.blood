@@ -31,6 +31,8 @@ pub extern service Native {
     /// Whether the activity draws something behind the window.
     fn transparent() -> bool = "ui_android_transparent";
     fn field(active: bool) = "ui_android_on_field";
+    /// Comes before `field`. Whether the field that takes text is a password.
+    fn secret(on: bool) = "ui_android_on_secret";
     fn theme(light: bool) = "ui_android_on_theme";
     fn raise() = "ui_android_on_raise";
     fn paste(mut out: [u8]) -> u64 = "ui_android_clipboard_read";
