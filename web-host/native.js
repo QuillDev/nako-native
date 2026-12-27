@@ -10,7 +10,7 @@ async function load(path) {
 // One canvas, one WebAssembly instance. The browser owns the event loop.
 export async function createWindow({
   canvas = document.querySelector('canvas'), typed = document.querySelector('textarea'),
-  file = 'app.wasm', imports = {}, ready, addFiles = async () => [], onError = console.error, transparent = false,
+  file = 'app.wasm', imports = {}, ready, addFiles = async () => [], onError = console.error, transparent = false, artwork,
 } = {}) {
   if (!canvas || !typed) throw Error('The window needs a canvas and a textarea.')
   const [module] = await Promise.all([
@@ -50,10 +50,10 @@ export async function createWindow({
       else timer = setTimeout(turn, Math.max(host.wait, 6))
     } catch (error) { fail(error) }
   }
-  draw = await openRenderer(canvas, { redraw: () => host.redraw(), lost: fail, transparent })
+  draw = await openRenderer(canvas, { redraw: () => host.redraw(), lost: fail, transparent, artwork: artwork && { ...artwork, wasm: () => wasm } })
   if (stopped) throw Error('The graphics stopped during startup.')
   const host = createHost(canvas, typed, draw, () => wasm.memory, addFiles, wake, flush, input.signal)
-  const env = { ...host.imports, ...imports }
+  const env = { ...host.imports, ...draw.artwork?.imports, ...imports }
   // The kit also imports optional desktop operations. Never stub a missing app import.
   for (const { name } of WebAssembly.Module.imports(module)) {
     if (name.startsWith('blood_ui_')) env[name] ??= () => 0n
@@ -63,7 +63,7 @@ export async function createWindow({
     wasm.__wasm_call_ctors()
   } catch (error) { stop(); throw error }
   return {
-    wasm, held: host.held, wake, stop,
+    wasm, artwork: draw.artwork, held: host.held, wake, stop,
     run(next) {
       step = next
       document.addEventListener('visibilitychange', wake, { signal: input.signal })

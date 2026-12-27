@@ -41,3 +41,5 @@ python3 -m http.server --bind 127.0.0.1 --directory build/web 8000
 To use Nako Native in your own app, add this repository as a submodule, include its workspace members from [workspace.blood](workspace.blood), and depend on `nako.native` (with `allow_ffi: true`) alongside `nako.ui`. See [gallery-desktop/package.blood](gallery-desktop/package.blood) for a working example.
 
 In a browser, pass `transparent: true` to `createWindow` to show the page behind the canvas, such as a `<video>`, wherever the app draws nothing.
+
+For pixel art and single-line labels, opt in with `createWindow({ artwork: {} })` and provide the `native_artwork` export described in [the renderer guide](renderer/README.md#pixel-artwork). The host supplies the module and imports. Optional `load` and `resolve` callbacks handle custom sources. `window.artwork.snapshot(w, h, scale)` accepts offscreen UI lanes through `raster`; if `waiting` is set, await it and replay before calling `take()` for the bitmap.
