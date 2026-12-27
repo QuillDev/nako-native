@@ -10,6 +10,8 @@ Nako Native pins three independent building blocks into one ready-to-use workspa
 - **[Nako Platform](https://github.com/QuillDev/nako-platform)** (`platform/`): files, audio, media playback, processes, and system tray services.
 - **[Nako Renderer](https://github.com/QuillDev/nako-renderer)** (`renderer/`): GPU and CPU backends across Vulkan, Metal, WebGPU, Canvas 2D, and WebGL 2.
 
+`tls/` is an optional client for https and secure WebSockets. It uses the system OpenSSL, or Blood's TLS on Windows. An app that adds it also copies `grants` from [workspace.blood](workspace.blood). `python3 tls_check/check.py` tests it on this machine only.
+
 On top of those, `nako.native` gives your app one clean API for Linux, macOS, Windows, Android, and browsers (WebAssembly).
 
 ## Setup
