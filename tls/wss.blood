@@ -1,4 +1,4 @@
-/// A wss client over `http.Tls`. Blood's own `WsConn` can only use its built-in, unaudited TLS. It never follows a redirect.
+/// A wss client over `http.Tls`. It never follows a redirect.
 namespace nako_tls
 
 pub linear struct Wss { priv stream: http.TlsStream, priv client: http.WsClient, priv waiting: Vec<http.WsEvent> }

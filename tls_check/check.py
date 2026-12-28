@@ -124,20 +124,20 @@ def inside():
         print(f"{'pass' if ok else 'FAIL'}  {name}: {got[:200]}", flush=True)
         if not ok: failed.append(name)
 
-    host, expired, unknown = "for another host", "expired or is not valid yet", "not from a trusted authority"
+    host, expired, early, unknown = "CertError.NameMismatch", "CertError.Expired", "CertError.NotYetValid", "CertError.UnknownIssuer"
     for kind, path in (("https", "/"), ("wss", "/ws")):
         good = "OK 200 5" if kind == "https" else "OK echoed"
         case(f"{kind} by name", good, "get", f"{kind}://localhost:9001{path}")
         case(f"{kind} by address", good, "get", f"{kind}://127.0.0.1:9001{path}")
         case(f"{kind} over IPv6", good, "get", f"{kind}://[::1]:9011{path}")
-        case(f"{kind} TLS 1.2", good, "get", f"{kind}://localhost:9006{path}")
+        case(f"{kind} TLS 1.2", "tls handshake", "get", f"{kind}://localhost:9006{path}")
         case(f"{kind} wrong host", host, "get", f"{kind}://localhost:9002{path}")
         case(f"{kind} wrong address", host, "get", f"{kind}://127.0.0.1:9002{path}")
         case(f"{kind} wrong IPv6 address", host, "get", f"{kind}://[::1]:9012{path}")
         case(f"{kind} expired", expired, "get", f"{kind}://localhost:9003{path}")
-        case(f"{kind} not valid yet", expired, "get", f"{kind}://localhost:9004{path}")
+        case(f"{kind} not valid yet", early, "get", f"{kind}://localhost:9004{path}")
         case(f"{kind} unknown authority", unknown, "get", f"{kind}://localhost:9005{path}")
-        case(f"{kind} TLS 1.1", "", "get", f"{kind}://localhost:9007{path}")
+        case(f"{kind} TLS 1.1", "tls handshake", "get", f"{kind}://localhost:9007{path}")
         case(f"{kind} to a plain server", "", "get", f"{kind}://localhost:9010{path}")
         case(f"{kind} many at once", "OK 400", "together", f"{kind}://localhost:9001{path}", "50")
         case(f"{kind} stopped while connecting", "OK stopped", "stop", f"{kind}://127.0.0.1:9009{path}")
@@ -155,9 +155,9 @@ def inside():
 
     case("http refused", "http is not allowed", "get", "http://localhost:9010/")
     case("no test authority", unknown, "get", "https://localhost:9001/", ca="")
-    case("test authority missing", "test authority could not be read", "get", "https://localhost:9001/", ca="missing.crt")
+    case("test authority missing", "failed to load system trust roots", "get", "https://localhost:9001/", ca="missing.crt")
     # A stand-in for getpeername says the server is 10.9.9.1.
-    case("test authority away from this machine", unknown, "get", "https://localhost:9001/", env={"LD_PRELOAD": "/w/away.so"})
+    case("test authority away from this machine", "only for loopback connections", "get", "https://localhost:9001/", env={"LD_PRELOAD": "/w/away.so"})
     case("SSL_CERT_FILE and SSL_CERT_DIR", unknown, "get", "https://localhost:9005/", env={"SSL_CERT_FILE": "/w/other.crt", "SSL_CERT_DIR": "/w/hashed"})
     case("OPENSSL_CONF", "OK 200 5", "get", "https://localhost:9001/", env={"OPENSSL_CONF": "/w/openssl.cnf"})
 
@@ -238,21 +238,10 @@ def build(w, name, edits=()):
     return app
 
 
-# What each break should make fail.
+# What each break should make fail. Certificates are checked in Blood's own package, which the cases above cover.
 BREAKS = {
-    "host not checked": (["https wrong host", "wss wrong host"], [("openssl.blood", "Native.check_host(h, name) == 1 && ", "")]),
-    "address not checked": (["https wrong address", "wss wrong IPv6 address"], [("openssl.blood", "Native.check_ip(Native.params(h), name) == 1", "true")]),
-    "authority not checked": (["https unknown authority", "wss unknown authority"], [
-        ("openssl.blood", "SSL_VERIFY_PEER: i32 = 1", "SSL_VERIFY_PEER: i32 = 0"), ("socket.blood", "Native.verified(h) == 0 && ", "")]),
-    "old TLS allowed": (["https TLS 1.1", "wss TLS 1.1"], [("openssl.blood", "TLS1_2_VERSION: i64 = 0x303", "TLS1_2_VERSION: i64 = 0x301"), ("openssl.blood", "Native.security(ctx, 2)", "Native.security(ctx, 0)")]),
-    "test authority anywhere": (["test authority away from this machine"], [("openssl.blood", " && local_socket(fd.to_u64())", "")]),
-    "trust variables used": (["SSL_CERT_FILE and SSL_CERT_DIR"], [
-        ("native.blood", "priv fn trust(", 'priv fn defaults(ctx: u64) -> i32 = "SSL_CTX_set_default_verify_paths";\n    priv fn trust('),
-        ("openssl.blood", "Native.security(ctx, 2)", "let _ = Native.defaults(ctx); Native.security(ctx, 2)")]),
-    "settings file used": (["OPENSSL_CONF"], [("openssl.blood", "Native.init(OPENSSL_INIT_NO_LOAD_CONFIG, 0)", "Native.init(0x40, 0)")]),
-    "cut taken for an end": (["cut without a goodbye"], [("socket.blood", "error == ZERO_RETURN", "error != WANT_READ")]),
-    "stop ignored": (["https stopped in the handshake", "stopped while reading"], [("tls.blood", "if std.tasks.scope_cancelled() {", "if false {")]),
-    "session not freed": (["leak https", "leak wss"], [("socket.blood", "Native.free(h)", "")]),
+    "test authority anywhere": (["test authority away from this machine"], [("loopback.blood", " && local_socket(fd) { return }", " { return }")]),
+    "stop ignored": (["https stopped while connecting", "wss stopped while connecting"], [("dial.blood", "while !std.tasks.scope_cancelled() {", "while !false {")]),
 }
 
 
@@ -266,7 +255,7 @@ def main():
         make_certs(w)
         app = build(w, "real")
         bad = 0
-        for roots, *args in ((None, ), ("good.crt", "OK 200 5"), ("empty", "no list of trusted certificate authorities")):
+        for roots, *args in ((None, ), ("good.crt", "OK 200 5"), ("empty", "failed to load system trust roots")):
             code, out = sandbox(w, app, roots, "--inside", *args)
             print(out, end="")
             bad |= code

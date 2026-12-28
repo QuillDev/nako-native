@@ -5,6 +5,7 @@ Package {
     entry: "nako_tls_check.main"
     deps: [
         Dep { name: "nako_tls", source: .Path { path: "../tls" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler], allow_ffi: true }
+        Dep { name: "http.tls", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
     ]
     // Only to provide nako_tls. No C symbols of its own.

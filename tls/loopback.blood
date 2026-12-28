@@ -23,18 +23,24 @@ priv fn local_socket(socket: u64) -> bool needs { Native } {
     addr[23] == 1
 }
 
-priv fn require_local(fd: u64) needs { C } fails { http.ClientError } {
-    if std.os.target() is .Windows && fd <= std.i32.MAX.to_u64() {
+priv fn refuse(detail: str) -> http.ClientError {
+    http.ClientError.Request { method: http.Method.Get, url: "", kind: http.RequestError.Tls { kind: .UnknownCa, detail: detail.clone() } }
+}
+
+priv fn require_local(fd: u64) needs { Native } fails { http.ClientError } {
+    if !(std.os.target() is .Windows) {
+        if fd <= std.i32.MAX.to_u64() && local_socket(fd) { return }
+    } else if fd <= std.i32.MAX.to_u64() {
         let sock = std.os.from_raw(fd.to_i32())
-        let ok = std.os.with_win32_socket(sock.borrow(), { socket => C.local(socket) }) ?? false
+        let ok = std.os.with_win32_socket(sock.borrow(), { socket => local_socket(socket) }) ?? false
         let _ = std.os.into_raw(move sock)
         if ok { return }
     }
-    fail refuse("", .UnknownCa, "test certificates are only for loopback connections")
+    fail refuse("test certificates are only for loopback connections")
 }
 
 /// Check the connected socket before either handshake entry point, not the name the caller supplied.
-pub layer Loopback: http.Tls needs { C, http.Tls } {
+pub layer Loopback: http.Tls needs { Native, http.Tls } {
     fn connect(fd: u64, config: http.TlsConnectConfig) -> http.TlsOpened fails { http.ClientError } {
         require_local(fd)?
         http.Tls.connect(fd, config)?
