@@ -45,6 +45,7 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
     private final Fingers fingers = new Fingers(this, menu, BloodView::event, new Fingers.Host() {
         @Override public float scale() { return BloodView.this.scale(); }
         @Override public void tapped() { if (typing) showKeyboard(); }
+        @Override public void swiped(int serial, int phase, int dx, int at) { BloodView.this.swiped(serial, phase, dx, at); }
     });
     private Fields.Node filling;
     private boolean signingIn;
@@ -120,6 +121,8 @@ public class BloodView extends SurfaceView implements SurfaceHolder.Callback {
                 .setPrimaryClip(ClipData.newPlainText("", new String(text, StandardCharsets.UTF_8))));
     }
 
+    /** A sideways swipe, as {@link Fingers.Host#swiped} tells it. */
+    protected void swiped(int serial, int phase, int dx, int at) {}
     protected float scale() { return getResources().getDisplayMetrics().density; }
     @Override public void surfaceCreated(SurfaceHolder holder) {}
     @Override public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {
