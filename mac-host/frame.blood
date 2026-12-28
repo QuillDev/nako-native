@@ -77,6 +77,8 @@ extern service Text {
     fn shape(ctx: u64, run: ui.engine.TextRun, text: [u8], scroll: u32, mut out: [gfx.GlyphInst]) -> u64 = "mac_frame_shape";
     fn mask(ctx: u64, mut pixels: [u8]) = "mac_frame_mask";
     fn changed(ctx: u64) -> u32 = "mac_frame_changed";
+    fn colors(ctx: u64, mut pixels: [u8]) = "mac_frame_colors";
+    fn recolored(ctx: u64) -> u32 = "mac_frame_recolored";
     fn icon(ctx: u64, icon: ui.engine.IconRun, name: [u8], mut out: gfx.GlyphInst) -> u32 = "mac_frame_icon";
 }
 
@@ -84,7 +86,19 @@ struct Type {
     glyphs: Vec<gfx.GlyphInst> = []
     bands: Vec<u32> = []
     clips: Vec<ui.engine.ClipRect>
+    images: Vec<ui.engine.ImageInst>
     original: u64
+    scale: f32
+}
+
+/// Emoji are drawn from the color sheet as pictures.
+fn Type.put(mut t: Type, g: gfx.GlyphInst, key: u32, colored: bool) {
+    if colored {
+        if t.images.len() < gfx.MOST_IMAGES { t.images.push(host.color_glyph(g, key, t.scale)) }
+        return
+    }
+    t.glyphs.push(g)
+    t.bands.push(key)
 }
 
 fn Type.clip(t: Type, raw: simd<f32, 4>, indexed: bool) -> Option<ui.engine.ClipRect> {
@@ -135,10 +149,10 @@ fn Type.letters(mut t: Type, ctx: u64, r: ui.engine.TextRun, bytes: [u8]) needs 
         t.clips.push(ui.engine.clip_rect_rounded(cut, radii[0], radii[1], radii[2], radii[3]))
         for i in 0..count {
             let g = out[i]
+            let colored = g.clip_ix >> 30 == 3
             g.clip_ix = ix
             g.color = color
-            t.glyphs.push(g)
-            t.bands.push(key)
+            t.put(g, key, colored)
         }
     }
 }
@@ -155,12 +169,12 @@ fn Type.symbol(mut t: Type, ctx: u64, r: ui.engine.IconRun, bytes: [u8]) needs {
     let .Some(c) = t.clip(r.clip, r.kind & ui.engine.ICON_CLIP_INDEX != 0) else { return }
     let g = empty_glyph()
     if Text.icon(ctx, r, bytes[from..end], mut g) == 0 { return }
+    let colored = g.clip_ix >> 30 == 3
     let b = std.simd.f32x4.to_array(c.rect)
     if b == [0.0; 4] { g.clip_ix = 0xffff } else { g.clip_ix = t.clips.len().to_u32(); t.clips.push(c) }
     let tinted = r.kind & ui.engine.ICON_KIND_MASK == ui.engine.ICON_SYMBOL && r.weight & ui.engine.ICON_MULTICOLOR == 0
     g.color = ink(if tinted { r.rgba } else { [160, 160, 160, r.rgba[3]] })
-    t.glyphs.push(g)
-    t.bands.push((r.weight & ui.engine.ICON_BAND_HI_MASK).to_u32() | ((r.kind & ui.engine.ICON_BAND_LO_MASK) >> 2).to_u32() | (if r.kind & ui.engine.ICON_OVERLAY != 0 { 256 } else { 0 }))
+    t.put(g, (r.weight & ui.engine.ICON_BAND_HI_MASK).to_u32() | ((r.kind & ui.engine.ICON_BAND_LO_MASK) >> 2).to_u32() | (if r.kind & ui.engine.ICON_OVERLAY != 0 { 256 } else { 0 }), colored)
 }
 
 @target(os: "macos")
@@ -169,16 +183,23 @@ pub fn mac_frame_present(handle: u64, ctx: u64, w: u32, h: u32, scale: f32, side
     quads: [ui.engine.QuadInst], tris: [ui.engine.TriInst], icons: [ui.engine.IconRun], runs: [ui.engine.TextRun],
     bytes: [u8], strokes: [ui.engine.StrokeInst], images: [ui.engine.ImageInst], clips: [ui.engine.ClipRect]) -> u32 {
     provide { metal.Metal, metal.Renderer, Text } {
-        let t = Type { clips: clips.to_vec(), original: clips.len() }
+        let t = Type { clips: clips.to_vec(), images: images.to_vec(), original: clips.len(), scale }
         for i in icons { t.symbol(ctx, i, bytes) }
         for r in runs { t.letters(ctx, r, bytes) }
-        let .Some(f) = host.kit_frame(w, h, scale, side, quads, tris, images, strokes, t.clips, t.glyphs, t.bands) else { return 0 }
+        let .Some(f) = host.kit_frame(w, h, scale, side, quads, tris, t.images, strokes, t.clips, t.glyphs, t.bands) else { return 0 }
         let win = std.hot.box_take<Window>(handle)
         defer std.hot.box_put<Window>(handle, move win)
         if Text.changed(ctx) != 0 {
             let mask = Vec.filled<u8>(gfx.ATLAS * gfx.ATLAS, 0)
             Text.mask(ctx, mut mask.view_of_mut())
             let _ = if win.headless { win.offscreen.atlas(move mask) } else { win.output.atlas(move mask) }
+        }
+        if Text.recolored(ctx) != 0 {
+            let dim: u64 = 1024
+            let sheet = Vec.filled<u8>(dim * dim * 4, 0)
+            Text.colors(ctx, mut sheet.view_of_mut())
+            let picture = paint.Bitmap { w: dim, h: dim, px: move sheet }
+            let _ = if win.headless { win.offscreen.upload(gfx.PICTURES, move picture) } else { win.output.upload(gfx.PICTURES, move picture) }
         }
         let px = std.f32.round(w.to_f32() * scale).to_u32()
         let py = std.f32.round(h.to_f32() * scale).to_u32()

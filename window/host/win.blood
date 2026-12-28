@@ -164,6 +164,8 @@ pub shareable extern service Win {
 
     @target(os: "windows") fn library(name: std.ffi.CStr, file: u64, flags: u32) -> u64 = "LoadLibraryExA";
     @target(os: "windows") fn symbol(library: u64, name: std.ffi.CStr) -> u64 = "GetProcAddress";
+    /// `TranslateColorGlyphRun`. Its first two arguments go in float registers.
+    @indirect fn color_layers(f: u64, factory: u64, x: f32, y: f32, run: u64, about: u64, how: u64, world: u64, palette: u64, out: u64) -> i32;
     @indirect fn invoke(f: u64, a: u64, b: u64, c: u64, d: u64, e: u64, g: u64, h: u64, i: u64, j: u64, k: u64, l: u64, m: u64) -> i32;
     @indirect fn reach(f: u64, a: u64, b: u64, c: u64, d: u64, e: u64, g: u64, h: u64, i: u64, j: u64, k: u64, l: u64, m: u64, n: u64, o: u64, p: u64, q: u64, r: u64, s: u64, t: u64) -> i32;
     fn release(p: u64) = "free";

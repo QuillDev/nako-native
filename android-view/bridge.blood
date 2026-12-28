@@ -7,10 +7,14 @@ pub extern service Activity {
     @c_symbol("nako_view_env") fn base() -> std.ffi.CFn<fn()>
     fn surface(env: u64, obj: u64) -> u64 = "ANativeWindow_fromSurface";
     fn release(win: u64) = "ANativeWindow_release";
+    /// Emoji are drawn through the VM.
+    fn emoji(vm: u64) = "ui_text_android_vm";
 }
 
 /// Bind only for the lifetime of the Java call, on its thread.
-pub fn run(env: u64, class: u64, start: () -> () from { start }) needs { std.Unsafe, Activity } {
+pub fn run(env: u64, class: u64, start: () -> () from { start }) needs { std.Unsafe, Activity, Jni } {
+    let vm: u64 = 0
+    if Jni.vm(slot(env, 219), env, mut vm) == 0 { Activity.emoji(vm) }
     let p = std.ffi.MutPtr.from_raw<View>(Activity.base().raw())
     p.write(View { env, class })
     defer p.write(View { env: 0, class: 0 })
@@ -18,6 +22,7 @@ pub fn run(env: u64, class: u64, start: () -> () from { start }) needs { std.Uns
 }
 
 pub extern service Jni {
+    @indirect fn vm(f: u64, env: u64, mut vm: u64) -> i32;
     @indirect fn exception(f: u64, env: u64) -> u8;
     @indirect fn describe(f: u64, env: u64);
     @indirect fn clear(f: u64, env: u64);

@@ -8,6 +8,8 @@ const ICONS: u64 = 7
 const USER: u64 = 16
 /// The largest letter kept, in pixels each way.
 const LETTER: u64 = 256
+/// The side of the sheet that holds letters with colors of their own.
+const COLORS: u64 = 1024
 const MOST_LINES: u64 = 2048
 const TABLE: u64 = 4096
 
@@ -27,9 +29,12 @@ struct Kept { hash: u64, slot: u64, em: u64, text: Vec<u8>, line: Line }
 /// Where a letter's picture is in the atlas, and how far it sits from the pen.
 @derive(Copy)
 struct Spot {
-    left: f32 = 0.0, top: f32 = 0.0, any: bool = false
+    left: f32 = 0.0, top: f32 = 0.0, any: bool = false, colored: bool = false
     size: simd<f16, 2> = std.simd.f16x2.splat(0.0), uv: simd<f16, 2> = std.simd.f16x2.splat(0.0), uv_size: simd<f16, 2> = std.simd.f16x2.splat(0.0)
 }
+
+/// One flat color of an emoji, and how much of each pixel it covers.
+struct Layer { left: i32, top: i32, w: u64, h: u64, cover: Vec<f32>, ink: [f32; 4] }
 
 struct Text {
     z: Zone
@@ -57,6 +62,12 @@ struct Text {
     from: u64 = 0
     to: u64 = ATLAS
     full: bool = false
+    colors: Vec<u8>
+    color_x: u64 = 1
+    color_y: u64 = 1
+    color_row: u64 = 0
+    /// Whether the card has yet to see the newest colors.
+    recolored: bool = false
     room: u64 = 0
     room_size: u64 = 0
     picture: u64
@@ -88,7 +99,7 @@ fn Text.open(scale: f32) -> Option<Text> needs { std.Unsafe, Win, Words } {
     let t = Text {
         factory: factory, fonts: peek64(out + 8), analyzer: peek64(out + 16), fallback: peek64(out + 24), words: words, scripts: scripts
         z: move z, scale: scale, faces: Vec.from_fn<Face>(FACES) { _ => Face {} }, spots: [Spot {}], found: std.Map.new(), lines: [], table: Vec.filled(TABLE, 0)
-        atlas: Vec.zeroed_u8(ATLAS * ATLAS), picture: Win.calloc(LETTER * LETTER, 3)
+        atlas: Vec.zeroed_u8(ATLAS * ATLAS), colors: Vec.zeroed_u8(COLORS * COLORS * 4), picture: Win.calloc(LETTER * LETTER, 3)
     }
     let kinds: [(u64, str, str, u64); 8] = [
         (0, "Segoe UI", "Arial", 400), (1, "Segoe UI", "Arial", 500), (2, "Segoe UI", "Arial", 600), (3, "Segoe UI", "Arial", 700)
@@ -131,6 +142,10 @@ fn Text.start(mut t: Text, scale: f32) needs { std.Unsafe, Win } {
     t.row = 0
     t.from = 0
     t.to = ATLAS
+    t.colors = Vec.zeroed_u8(COLORS * COLORS * 4)
+    t.color_x = 1
+    t.color_y = 1
+    t.color_row = 0
 }
 
 fn Text.measure_face(mut t: Text, face: u64) -> Metrics needs { std.Unsafe, Win } {
@@ -252,6 +267,14 @@ fn Text.know(mut t: Text, face: u64) -> u64 needs { std.Unsafe, Win } {
 /// Sizes are kept to a quarter of a pixel.
 fn quarters(px: f32) -> u64 { std.f32.clamp(std.f32.round(px * 4.0), 24.0, 65_535.0).to_u64() }
 
+/// How many units the keycap at `at` takes, such as a 1 in a box, or 0 when there is none.
+fn keycap(units: [u16], at: u64) -> u64 {
+    let c = units[at]
+    if !((c >= 0x30 && c <= 0x39) || c == 0x23 || c == 0x2a) { return 0 }
+    let mark = if at + 1 < units.len() && units[at + 1] == 0xfe0f { at + 2 } else { at + 1 }
+    if mark < units.len() && units[mark] == 0x20e3 { mark + 1 - at } else { 0 }
+}
+
 /// Turns one line of text into letters.
 fn Text.shape(mut t: Text, f: Face, text: [u8], px: f32) -> Line needs { std.Unsafe, Win } {
     let units = std.utf16.utf8_to_utf16(std.text.from_utf8_lossy(text))
@@ -281,8 +304,12 @@ fn Text.shape(mut t: Text, f: Face, text: [u8], px: f32) -> Line needs { std.Uns
         t.z.used = 0
         let out = t.z.zeros(32)
         put<f32>(out + 16, [1.0f32])
-        let name = t.z.wide(f.family)
-        let mapped = if f.family.len() == 0 { -1 } else { com(t.fallback, 3, t.words, at, n - at, fonts, name, f.weight, 0, 5, out, out + 8, out + 16) }
+        // The text's own font has the parts of a keycap, but only the emoji font puts them together.
+        let key = keycap(units, at)
+        let until = at + key
+        if key == 0 { until = at + 1; while until < n && keycap(units, until) == 0 { until += 1 } }
+        let name = if key != 0 { t.z.wide(std.utf16.utf8_to_utf16("Segoe UI Emoji")) } else { t.z.wide(f.family) }
+        let mapped = if f.family.len() == 0 { -1 } else { com(t.fallback, 3, t.words, at, until - at, if key != 0 { t.fonts } else { fonts }, name, f.weight, 0, 5, out, out + 8, out + 16) }
         let count = if mapped < 0 { 0 } else { peek32(out).to_u64() }
         let face = f.face
         let own = false
@@ -292,7 +319,7 @@ fn Text.shape(mut t: Text, f: Face, text: [u8], px: f32) -> Line needs { std.Uns
             if com(font, 13, out + 24) >= 0 { face = peek64(out + 24); own = true; grow = std.f32.from_bits(peek32(out + 16)) }
             let_go(font)
         }
-        let end = if count == 0 || count > n - at { n } else { at + count }
+        let end = if count == 0 || count > until - at { until } else { at + count }
         let id = t.know(face)
         let em = quarters(px * (if grow > 0.1 { grow } else { 1.0 }))
         let size = em.to_f32() * 0.25
@@ -397,6 +424,90 @@ fn ink_exponent(shade: u8) -> f32 {
     e
 }
 
+/// The colors a letter is made of, bottom first. Empty for one drawn in the text's own color.
+fn Text.layers(mut t: Text, run: u64, quarter: u64, shade: u8) -> Vec<Layer> needs { std.Unsafe, Win } {
+    let all: Vec<Layer> = []
+    let out = t.z.zeros(8)
+    let more = t.z.zeros(8)
+    let look_at = t.z.zeros(8)
+    let box = t.z.zeros(16)
+    if Win.color_layers(peek64(peek64(t.factory) + 28 * 8), t.factory, 0.0, 0.0, run, 0, 0, 0, 0, out) < 0 { return all }
+    let list = peek64(out)
+    while com(list, 3, more) >= 0 && peek32(more) != 0 && com(list, 4, out) >= 0 {
+        let part = peek64(out)
+        if com(t.factory, 31, part, 0, 5, 0, 2, 0, bits(quarter.to_f32() * 0.25).to_u64(), 0, look_at) < 0 { continue }
+        let look = peek64(look_at)
+        if com(look, 3, 1, box) >= 0 {
+            let r = std.ffi.Ptr.from_raw<Rect>(box).read()
+            let w = std.num.max(r.right - r.left, 0).to_u64()
+            let h = std.num.max(r.bottom - r.top, 0).to_u64()
+            if w != 0 && h != 0 && w <= LETTER && h <= LETTER && com(look, 4, 1, box, t.picture, w * h * 3) >= 0 {
+                let p = std.ffi.Ptr.from_raw<u8>(t.picture)
+                let cover: Vec<f32> = Vec.with_capacity(w * h)
+                for i in 0..w * h { cover.push((p.read_at(i * 3).to_u32() + p.read_at(i * 3 + 1).to_u32() + p.read_at(i * 3 + 2).to_u32()).to_f32() / 765.0) }
+                let c = std.ffi.Ptr.from_raw<f32>(part + 64)
+                // This place in the palette stands for the text's color.
+                let own = peek32(part + 80) & 0xffff == 0xffff
+                let gray = shade.to_f32() / 15.0
+                all.push(Layer { left: r.left, top: r.top, w: w, h: h, cover: move cover, ink: if own { [gray, gray, gray, 1.0] } else { [c.read_at(0), c.read_at(1), c.read_at(2), c.read_at(3)] } })
+            }
+        }
+        let_go(look)
+    }
+    let_go(list)
+    all
+}
+
+/// Puts a letter's layers together in the color sheet. `.None` when the sheet is full.
+fn Text.colored(mut t: Text, layers: [Layer]) -> Option<Spot> {
+    let left = std.i32.MAX
+    let top = std.i32.MAX
+    let right = std.i32.MIN
+    let bottom = std.i32.MIN
+    for l in layers {
+        left = std.num.min(left, l.left)
+        top = std.num.min(top, l.top)
+        right = std.num.max(right, l.left + l.w.to_i32())
+        bottom = std.num.max(bottom, l.top + l.h.to_i32())
+    }
+    let w = (right - left).to_u64()
+    let h = (bottom - top).to_u64()
+    if w > LETTER || h > LETTER { return .Some(Spot {}) }
+    if t.color_x + w + 1 >= COLORS { t.color_x = 1; t.color_y += t.color_row + 1; t.color_row = 0 }
+    if t.color_y + h + 1 >= COLORS { t.full = true; return .None }
+    let mix: Vec<f32> = Vec.filled(w * h * 4, 0.0)
+    for l in layers {
+        let dx = (l.left - left).to_u64()
+        let dy = (l.top - top).to_u64()
+        for y in 0..l.h {
+            for x in 0..l.w {
+                let a = l.cover[y * l.w + x] * l.ink[3]
+                let at = ((dy + y) * w + dx + x) * 4
+                for c in 0..3u64 { mix[at + c] = l.ink[c] * a + mix[at + c] * (1.0 - a) }
+                mix[at + 3] = a + mix[at + 3] * (1.0 - a)
+            }
+        }
+    }
+    for y in 0..h {
+        for x in 0..w {
+            let from = (y * w + x) * 4
+            let to = ((t.color_y + y) * COLORS + t.color_x + x) * 4
+            let a = mix[from + 3]
+            for c in 0..3u64 { t.colors[to + c] = if a > 0.0 { std.f32.round(std.f32.clamp(mix[from + c] / a, 0.0, 1.0) * 255.0).to_u8() } else { 0 } }
+            t.colors[to + 3] = std.f32.round(std.f32.clamp(a, 0.0, 1.0) * 255.0).to_u8()
+        }
+    }
+    let k = 1.0 / COLORS.to_f32()
+    let s = Spot {
+        left: left.to_f32(), top: top.to_f32(), any: true, colored: true, size: std.simd.f32x2.from_array([w.to_f32(), h.to_f32()]).to_f16()
+        uv: std.simd.f32x2.from_array([t.color_x.to_f32() * k, t.color_y.to_f32() * k]).to_f16(), uv_size: std.simd.f32x2.from_array([w.to_f32() * k, h.to_f32() * k]).to_f16()
+    }
+    t.color_x += w + 1
+    t.color_row = std.num.max(t.color_row, h)
+    t.recolored = true
+    .Some(s)
+}
+
 /// A letter's picture, drawn a quarter pixel at a time to the right. Returns its place in `spots`, or 0 when the atlas is full.
 fn Text.spot(mut t: Text, l: Letter, quarter: u64) -> u32 needs { std.Unsafe, Win } {
     let key = (l.id << 38) | (l.shade.to_u64() << 34) | (l.em << 18) | (l.glyph.to_u64() << 2) | quarter
@@ -407,9 +518,11 @@ fn Text.spot(mut t: Text, l: Letter, quarter: u64) -> u32 needs { std.Unsafe, Wi
     let none = t.z.zeros(16)
     let run = t.z.list([l.face])
     t.z.u32(bits(l.em.to_f32() * 0.25)); t.z.u32(1); t.z.u64(glyph); t.z.u64(none); t.z.u64(none + 8); t.z.u32(0); t.z.u32(0)
+    let layers = t.layers(run, quarter, l.shade)
     let out = t.z.zeros(8)
     let box = t.z.zeros(16)
-    if com(t.factory, 31, run, 0, 5, 0, 2, 0, bits(quarter.to_f32() * 0.25).to_u64(), 0, out) >= 0 {
+    if layers.len() != 0 { s = t.colored(layers) ?? return 0 }
+    else if com(t.factory, 31, run, 0, 5, 0, 2, 0, bits(quarter.to_f32() * 0.25).to_u64(), 0, out) >= 0 {
         let look = peek64(out)
         if com(look, 3, 1, box) >= 0 {
             let r = std.ffi.Ptr.from_raw<Rect>(box).read()

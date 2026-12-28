@@ -3,7 +3,7 @@ Package {
     name: "android_view"
     deps: [Dep { name: "android_host", allow_ffi: true }]
     ffi: Ffi {
-        symbols: ["nako_view_env", "ui_android_*", "@indirect",
+        symbols: ["nako_view_env", "ui_android_*", "ui_text_android_vm", "@indirect",
             "ANativeWindow_fromSurface", "ANativeWindow_release", "syscall"]
     }
 }

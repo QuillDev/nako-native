@@ -3,7 +3,7 @@
 
 // One alpha atlas per window, in physical pixels. A line may use many fallback
 // fonts, so cache by the actual CoreText font and glyph, not by source bytes.
-enum { Side = 2048 };
+enum { Side = 2048, Colors = 1024 };
 @interface FontBook : NSObject {
 @public
     NSFontDescriptor *faces[256];
@@ -11,13 +11,15 @@ enum { Side = 2048 };
     NSMutableDictionary<NSNumber *, NSFont *> *sizes;
     NSMutableDictionary *tiles;
     CGContextRef atlas;
-    int x, y, row;
+    // Emoji keep their colors, in a sheet of their own: RGBA without alpha applied.
+    uint8_t *colors;
+    int x, y, row, cx, cy, crow;
     float scale;
-    bool dirty, reset;
+    bool dirty, recolored, reset;
 }
 @end
 @implementation FontBook
-- (void)dealloc { if (atlas) CGContextRelease(atlas); }
+- (void)dealloc { if (atlas) CGContextRelease(atlas); free(colors); }
 @end
 
 FontBook *font_book(void) {
@@ -160,11 +162,12 @@ uint64_t ui_metal_field_offsets(UiMetal *m, const uint8_t *text, uint64_t len, f
 
 void begin_text(FontBook *b, float scale) {
     // Never recycle live UVs while building the frame.
-    if (b->atlas && !b->reset && b->scale == scale && b->y + b->row < Side - 128) return;
+    if (b->atlas && !b->reset && b->scale == scale && b->y + b->row < Side - 128 && b->cy + b->crow < Colors - 128) return;
     b->scale = scale;
     b->reset = b->dirty = false;
     [b->tiles removeAllObjects];
-    b->x = b->y = b->row = 0;
+    b->x = b->y = b->row = b->cx = b->cy = b->crow = 0;
+    if (!b->colors) b->colors = calloc(Colors * Colors, 4);
     if (b->atlas) CGContextRelease(b->atlas);
     b->atlas = CGBitmapContextCreate(NULL, Side, Side, 8, Side, NULL, kCGImageAlphaOnly);
     if (b->atlas) {
@@ -181,7 +184,15 @@ void mac_frame_mask(UiMetal *m, uint8_t *dst, uint64_t cap) {
     b->dirty = false;
 }
 
-typedef struct { int x, y, w, h, left, top; } Tile;
+uint32_t mac_frame_recolored(UiMetal *m) { return m->book->recolored; }
+void mac_frame_colors(UiMetal *m, uint8_t *dst, uint64_t cap) {
+    FontBook *b = m->book;
+    if (!b->colors || cap < Colors * Colors * 4) return;
+    memcpy(dst, b->colors, Colors * Colors * 4);
+    b->recolored = false;
+}
+
+typedef struct { int x, y, w, h, left, top; bool color; } Tile;
 static bool pack(FontBook *b, Tile *t) {
     if (!b->atlas || t->w > Side || t->h > Side || t->w <= 0 || t->h <= 0) return false;
     if (b->x + t->w > Side) { b->y += b->row; b->row = b->x = 0; }
@@ -193,9 +204,23 @@ static bool pack(FontBook *b, Tile *t) {
     b->dirty = true;
     return true;
 }
+static bool pack_color(FontBook *b, Tile *t) {
+    if (!b->colors || t->w >= Colors || t->h >= Colors || t->w <= 0 || t->h <= 0) return false;
+    if (b->cx + t->w + 1 > Colors) { b->cy += b->crow; b->crow = b->cx = 0; }
+    if (b->cy + t->h + 1 > Colors) { b->reset = true; return false; }
+    t->color = true;
+    t->x = b->cx;
+    t->y = b->cy;
+    b->cx += t->w + 1;
+    b->crow = MAX(b->crow, t->h + 1);
+    return b->recolored = true;
+}
+// The frame draws a glyph marked with 3 in its top bits from the color sheet.
 static GlyphInst instance(Tile t, float x, float y) {
+    float side = t.color ? Colors : Side;
     return (GlyphInst){ .pos = {x + t.left, y - t.top}, .size = {t.w, t.h},
-        .uv_pos = {(float)t.x / Side, (float)t.y / Side}, .uv_size = {(float)t.w / Side, (float)t.h / Side} };
+        .uv_pos = {(float)t.x / side, (float)t.y / side}, .uv_size = {(float)t.w / side, (float)t.h / side},
+        .clip_ix = t.color ? 3u << 30 : 0 };
 }
 // AppKit symbols and bitmap fonts need an RGB context. The presenter
 // takes a single mask, so preserve interior detail as varying coverage.
@@ -213,6 +238,15 @@ static void copy_coverage(FontBook *b, Tile t, CGContextRef bitmap, bool shaded)
         mask[(t.y + y) * Side + t.x + x] = shaded ? (p[0] + p[1] * 2 + p[2] + p[3]) / 5 : p[3];
     }
 }
+static void copy_colors(FontBook *b, Tile t, CGContextRef bitmap) {
+    const uint8_t *rgba = CGBitmapContextGetData(bitmap);
+    for (int y = 0; y < t.h; ++y) for (int x = 0; x < t.w; ++x) {
+        const uint8_t *p = rgba + 4 * (y * t.w + x);
+        uint8_t *out = b->colors + 4 * ((t.y + y) * Colors + t.x + x);
+        for (int c = 0; c < 3; ++c) out[c] = p[3] ? MIN(255, (p[c] * 255 + p[3] / 2) / p[3]) : 0;
+        out[3] = p[3];
+    }
+}
 static Tile glyph(FontBook *b, CTFontRef f, CGGlyph glyph, NSMutableDictionary *cache) {
     Tile t = {};
     NSNumber *key = @(glyph);
@@ -224,9 +258,9 @@ static Tile glyph(FontBook *b, CTFontRef f, CGGlyph glyph, NSMutableDictionary *
         t.top = ceil(CGRectGetMaxY(r) * b->scale) + 1;
         t.w = ceil(CGRectGetMaxX(r) * b->scale) + 1 - t.left;
         t.h = t.top - floor(CGRectGetMinY(r) * b->scale) + 1;
-        if (!pack(b, &t)) return (Tile){};
-        // CoreGraphics grows upwards; the mask's first scanline is the top.
         bool color = (CTFontGetSymbolicTraits(f) & kCTFontColorGlyphsTrait) != 0;
+        if (!(color ? pack_color(b, &t) : pack(b, &t))) return (Tile){};
+        // CoreGraphics grows upwards; the mask's first scanline is the top.
         CGContextRef ctx = color ? bitmap_for(t) : b->atlas;
         if (!ctx) return (Tile){};
         CGContextSaveGState(ctx);
@@ -237,7 +271,7 @@ static Tile glyph(FontBook *b, CTFontRef f, CGGlyph glyph, NSMutableDictionary *
         CGPoint origin = CGPointZero;
         CTFontDrawGlyphs(f, &glyph, &origin, 1, ctx);
         CGContextRestoreGState(ctx);
-        if (color) { copy_coverage(b, t, ctx, true); CGContextRelease(ctx); }
+        if (color) { copy_colors(b, t, ctx); CGContextRelease(ctx); }
     }
     cache[key] = [NSValue valueWithBytes:&t objCType:@encode(Tile)];
     return t;
@@ -337,7 +371,7 @@ uint32_t mac_frame_icon(UiMetal *m, const IconRun *r, const uint8_t *bytes, uint
         NSSize fit = image ? image.size : NSMakeSize(size, size);
         CGFloat factor = side / MAX(fit.width, fit.height);
         t = (Tile){.w = ceil(fit.width * factor) + 2, .h = ceil(fit.height * factor) + 2};
-        if (!pack(b, &t)) return 0;
+        if (!(kind == UI_ICON_EMOJI ? pack_color(b, &t) : pack(b, &t))) return 0;
         NSRect box = NSMakeRect(1, 1, t.w - 2, t.h - 2);
         CGContextRef bitmap = bitmap_for(t);
         if (!bitmap) return 0;
@@ -346,7 +380,8 @@ uint32_t mac_frame_icon(UiMetal *m, const IconRun *r, const uint8_t *bytes, uint
         if (image) [image drawInRect:box];
         else [name drawInRect:box withAttributes:@{NSFontAttributeName:[NSFont systemFontOfSize:side * 0.8]}];
         [NSGraphicsContext restoreGraphicsState];
-        copy_coverage(b, t, bitmap, kind != UI_ICON_SYMBOL);
+        if (t.color) copy_colors(b, t, bitmap);
+        else copy_coverage(b, t, bitmap, kind != UI_ICON_SYMBOL);
         CGContextRelease(bitmap);
         b->tiles[key] = [NSValue valueWithBytes:&t objCType:@encode(Tile)];
     }

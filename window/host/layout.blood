@@ -7,7 +7,10 @@ struct Run {
     align: u8, clip: Option<gfx.ClipRect>, key: u32
 }
 /// Letters ready to draw, with the layer and band of each, and the frame's clips.
-struct Sheet { glyphs: Vec<gfx.GlyphInst>, keys: Vec<u32>, clips: Vec<gfx.ClipRect> }
+struct Sheet { glyphs: Vec<gfx.GlyphInst>, keys: Vec<u32>, clips: Vec<gfx.ClipRect>
+    /// Letters with colors of their own, drawn as pictures.
+    images: Vec<gfx.ImageInst> = [], image_keys: Vec<u32> = []
+}
 /// What every letter of a run shares.
 @derive(Copy)
 struct Pen { shade: u8, color: simd<f16, 4>, clip: u32, key: u32, dx: f32, dy: f32, loose: f32 }
@@ -101,7 +104,13 @@ fn Text.letter(mut t: Text, mut p: Sheet, pen: Pen, mut l: Letter, x: f32, base:
     if pen.dx != 0.0 || pen.dy != 0.0 || pen.loose != 0.0 {
         at = [at[0] + pen.dx + pen.loose * (x - snapped), at[1] + pen.dy + pen.loose * (base - l.y - y)]
     }
-    p.glyphs.push(gfx.GlyphInst { pos: std.simd.f32x2.from_array(at), color: pen.color, size: s.size, uv_pos: s.uv, uv_size: s.uv_size, clip_ix: pen.clip })
+    let g = gfx.GlyphInst { pos: std.simd.f32x2.from_array(at), color: pen.color, size: s.size, uv_pos: s.uv, uv_size: s.uv_size, clip_ix: pen.clip }
+    if s.colored {
+        p.images.push(image(color_glyph(g, pen.key, t.scale)))
+        p.image_keys.push(pen.key)
+        return
+    }
+    p.glyphs.push(g)
     p.keys.push(pen.key)
 }
 
