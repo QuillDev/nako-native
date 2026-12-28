@@ -20,6 +20,8 @@ pub shareable service Mobile {
     fn typing(on: i32) -> i32;
     /// Send finger drags as pointer moves and pinches as Control-wheel instead of scrolling.
     fn direct_touch(on: i32);
+    /// Does the same only for a finger that comes down between these heights, in points. Both 0 for nowhere.
+    fn grip(top: i32, bottom: i32);
     /// 1 when the phone is in its light theme.
     fn light() -> i32;
     /// Goes to the home screen, and leaves the app running.
@@ -42,6 +44,7 @@ pub layer Mobile.Absent: Mobile {
     fn install(_path: [u8]) -> i32 { 0 }
     fn typing(_on: i32) -> i32 { 0 }
     fn direct_touch(_on: i32) {}
+    fn grip(_top: i32, _bottom: i32) {}
     fn light() -> i32 { 0 }
     fn leave() -> i32 { 0 }
     fn front() -> i32 { 1 }

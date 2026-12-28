@@ -59,10 +59,11 @@ export function createHost(canvas, typed, draw, memory, addFiles, wake, flush, s
   }
   // Direct manipulation: a drag follows the finger, a pinch moves its center and rolls a Control-wheel there.
   const touches = new Map()
+  const gripped = e => held.grip?.[1] > 0 && e.clientY >= held.grip[0] && e.clientY <= held.grip[1]
   function direct(e) {
     if (e.pointerType !== 'touch') return false
     const down = e.type === 'pointerdown'
-    if (!touches.size && !(down && held.directTouch && !finger)) return false
+    if (!touches.size && !(down && (held.directTouch || gripped(e)) && !finger)) return false
     const span = () => {
       const [a, b] = touches.values()
       return Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY))
