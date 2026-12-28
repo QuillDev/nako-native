@@ -250,6 +250,17 @@ fn inside(r: Rect, work: Rect) -> Rect {
     Rect { left: x, top: y, right: x + w, bottom: y + h }
 }
 
+/// Where a maximized window goes back to. One that would still fill the screen gets a smaller, centered place.
+/// Windows measures `normal` from the corner of the work area, but keeps the screen's own origin.
+fn restored(normal: Rect, screen: Screen) -> Rect {
+    let w = screen.work.right - screen.work.left
+    let h = screen.work.bottom - screen.work.top
+    if (normal.right - normal.left) * 20 < w * 19 || (normal.bottom - normal.top) * 20 < h * 19 { return normal }
+    let x = screen.all.left + w / 8
+    let y = screen.all.top + h / 8
+    Rect { left: x, top: y, right: x + w * 3 / 4, bottom: y + h * 3 / 4 }
+}
+
 /// Keeps a normal window on its screen. Returns whether its size had to change.
 fn Host.keep_on_screen(h: Host) -> bool needs { std.Unsafe, Win } {
     let shrank = false
@@ -289,6 +300,8 @@ fn Host.toggle_fullscreen(h: Host) -> bool needs { std.Unsafe, Win } {
     h.edit { mut s => s.turning = true }
     defer h.edit { mut s => s.turning = false }
     if s.fullscreen {
+        // Windows asks for the frame while the window is placed, so it has to be out of full screen by then.
+        h.edit { mut s => s.fullscreen = false }
         let _ = Win.set_long(s.window, -16, s.style.to_u64())
         let _ = Win.set_placement(s.window, s.placement)
         let _ = Win.place_window(s.window, 0, 0, 0, 0, 0, 0x227)
@@ -302,10 +315,10 @@ fn Host.toggle_fullscreen(h: Host) -> bool needs { std.Unsafe, Win } {
         let _ = Win.set_long(s.window, -16, (style & 0xff30_ffff).to_u64())
         let r = screen.all
         let _ = Win.place_window(s.window, 0, r.left, r.top, r.right - r.left, r.bottom - r.top, 0x220)
+        if !h.alive() { return false }
+        h.edit { mut s => s.fullscreen = true }
     }
-    if !h.alive() { return false }
-    h.edit { mut s => s.fullscreen = !s.fullscreen }
-    true
+    h.alive()
 }
 
 /// Marks the window as in use, so closing it from inside a callback waits until the call is over.
