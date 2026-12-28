@@ -12,6 +12,17 @@ fn inset_frame(window: u64, at: u64) needs { std.Unsafe, Win } {
     area.write(Rect { left: r.left + x, top: r.top + y, right: r.right - x, bottom: r.bottom - y })
 }
 
+/// Gives a maximized window somewhere visibly smaller to go back to.
+fn make_room(window: u64) needs { std.Unsafe, Win } {
+    let p = Placement {}
+    let screen = Screen {}
+    if Win.get_placement(window, mut p) == 0 || Win.screen_info(Win.screen_of(window, 2), mut screen) == 0 { return }
+    let to = restored(p.normal, screen)
+    if to.left == p.normal.left && to.top == p.normal.top && to.right == p.normal.right && to.bottom == p.normal.bottom { return }
+    p.normal = to
+    let _ = Win.set_placement(window, p)
+}
+
 fn Host.wheel(h: Host, delta: i32, sideways: bool) needs { std.Unsafe, Win } {
     let lines: u32 = if sideways { 1 } else { 3 }
     let _ = Win.parameter(if sideways { 0x6c } else { 0x68 }, 0, mut lines, 0)
@@ -39,7 +50,8 @@ pub fn blood_ui_window_act(host: u64, act: u64, edges: u64) -> u64 {
         let w = h.read().window
         if w == 0 || edges > 10 { return 0 }
         if act == 1 || act == 2 {
-            let how = if act == 1 { 6 } else if Win.maximized(w) != 0 { 9 } else { 3 }
+            let how: i32 = if act == 1 { 6 } else if Win.maximized(w) != 0 { 9 } else { 3 }
+            if how == 9 { make_room(w) }
             return if Win.show_async(w, how) != 0 { 1 } else { 0 }
         }
         // Translate the kit's edge bits (top, bottom, left, right) to Windows hit tests.
