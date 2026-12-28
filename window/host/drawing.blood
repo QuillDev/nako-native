@@ -6,6 +6,7 @@ linear struct Drawing {
     window: Option<gfx.Renderer> = .None
     resources: gfx.Resources
     software: paint.Surface
+    changes: gfx.Changes = gfx.Changes.new()
     capture: Vec<u8> = []
     last_window: bool = false
 }

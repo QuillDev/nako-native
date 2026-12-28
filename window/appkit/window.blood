@@ -13,6 +13,7 @@ pub linear struct Window {
     priv layer: Object
     priv closed: Object
     priv renderer: Renderer
+    priv changes: gfx.Changes = gfx.Changes.new()
     /// How far the mouse went since `pointer_drift`, in points.
     priv drift: Point = Point { x: 0.0, y: 0.0 }
     priv queue: Input = Input {}
@@ -96,7 +97,7 @@ pub fn Window.present(mut win: Window, pixels: [u32], width: u32, height: u32) -
 /// Replay a recorded frame on the same layer as raw pixel submissions.
 pub fn Window.present_frame(mut win: Window, frame: gfx.Frame, mut resources: gfx.Resources, mut surface: paint.Surface) -> Option<gfx.Backend> needs { AppKit, gfx.Driver, metal.Metal } {
     let .Some((w, h)) = win.size() else { return .None }
-    draw(mut win.renderer, win.layer, frame, mut resources, mut surface, w, h)
+    draw(mut win.renderer, win.layer, frame, mut resources, mut win.changes, mut surface, w, h)
 }
 
 /// Hides the pointer and leaves it where it is, or gives it back. Call it once for each change.

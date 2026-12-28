@@ -1,0 +1,28 @@
+namespace nako.native
+
+test "apng patch pixels with separate poster, alpha, restore, clear, and two plays" {
+    let .Some(bytes) = (try std.enc.base64_decode_vec("iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAACGFjVEwAAAAEAAAAApLDB/wAAAARSURBVHicY/jLwPAfhhmQOQCa0AvpzVKY6gAAABpmY1RMAAAAAAAAAAMAAAACAAAAAAAAAAAABQAAAADHoX9OAAAACWZkQVQAAAABeJxj4Gn45o21AAAAEGZkQVQAAAACuvQfhhmQOQCvkQ47J7vauwAAABpmY1RMAAAAAwAAAAIAAAABAAAAAQAAAAEABQAAAgFVEyoyAAAACWZkQVQAAAAEeJxj+GBT7Dz7AAAADWZkQVQAAAAFw9AAwgAQoQNZMY7TmQAAABpmY1RMAAAABgAAAAEAAAABAAAAAAAAAAEABQAAAQDwzltJAAAACWZkQVQAAAAHeJxj0HHilcANAAAADGZkQVQAAAAId8oAAAJ2AR437e7JAAAAGmZjVEwAAAAJAAAAAQAAAAEAAAACAAAAAAAFAAAAARbJM2MAAAAJZmRBVAAAAAp4nGP4zcGBgt4AAAAMZmRBVAAAAAslqgEABGEBQ3BRfpcAAAAASUVORK5CYII=", .Standard)).ok() else { assert false; return }
+    let .Some(poster) = move decode_image(bytes) else { assert false; return }
+    assert poster.w == 3 && poster.h == 2 && poster.rgba[0] == 253
+    let .Some(a) = move poster.animation else { assert false; return }
+    let canvas = Vec.zeroed_u8(3 * 2 * 4)
+    let now: u64 = 10_000_000_000
+    let expected: [u32; 4] = [1513600187, 1292704354, 4255598703, 518070826]
+    for i in 0..8u64 {
+        let index = a.next
+        assert advance_png(mut a, now)
+        let b = changed_bounds(a, index)
+        for y in b[1]..b[3] {
+            let at = (y * 3 + b[0]) * 4
+            canvas.copy_from_slice(at, a.rgba, at, (b[2] - b[0]) * 4)
+        }
+        assert std.hash.crc32(canvas) == expected[i % 4]
+        assert !advance_png(mut a, now + 49_999_999)
+        now += 50_000_000
+    }
+    assert !advance_png(mut a, now)
+    assert animation_of(bytes[0..256], 3, 2) is .None
+    let bad = bytes.clone()
+    bad[100] = 0xff
+    assert animation_of(bad, 3, 2) is .None
+}

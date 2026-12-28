@@ -1,10 +1,12 @@
 // The window the kit asks for: one canvas, its input, and the functions in ui/kit/ui/host/abi.blood.
 import { createAccess } from './access.js'
+import { createImages } from './images.js'
 import { EV } from './abi.js'
 const KEYS = { Tab: 9, Enter: 13, Escape: 27, Backspace: 127, ' ': 32, ArrowUp: 0xf700, ArrowDown: 0xf701, ArrowLeft: 0xf702, ArrowRight: 0xf703, Delete: 0xf728, Home: 0xf729, End: 0xf72b, PageUp: 0xf72c, PageDown: 0xf72d }
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform), decoder = new TextDecoder(), encoder = new TextEncoder()
 
 export function createHost(canvas, typed, draw, memory, addFiles, wake, flush, signal) {
+  const images = createImages(memory, signal)
   const listen = (target, kind, fn, options) => target.addEventListener(kind, fn, { ...options, signal })
   const queue = [], held = { directTouch: false, text: '', files: [], drop: '' }
   let animating = false, missed = false, pinch = 0, wait = 33, over = false, at = [0, 0], ratio = 0
@@ -202,12 +204,12 @@ export function createHost(canvas, typed, draw, memory, addFiles, wake, flush, s
     return BigInt(some.length)
   }
   return {
-    held, redraw,
+    held, redraw, clearImages: images.clear,
     get pending() { return queue.length > 0 },
     get busy() { return animating || queue.length > 0 },
     get wait() { return wait },
     imports: {
-      ...access.imports,
+      ...access.imports, ...images.imports,
       blood_ui_ui_scale: () => 1, blood_ui_launch_prev_pid: () => 0, blood_ui_now_ns: now, blood_ui_open: () => 1n, blood_ui_adopt: h => h, blood_ui_set_visible: () => 1n,
       blood_ui_set_title: () => 1n, blood_ui_set_theme: () => 1n, blood_ui_set_logical_size() {}, blood_ui_wait() {},
       blood_ui_poll: poll, blood_ui_poll_live: poll,
@@ -219,7 +221,7 @@ export function createHost(canvas, typed, draw, memory, addFiles, wake, flush, s
       blood_ui_font_metrics: (h, pt, face, p, n) => { if (n < 4) return 0n; draw.text.scale(devicePixelRatio); floats(p, draw.text.metrics(Number(face), pt)); return 4n },
       blood_ui_measure_text: (h, p, n, pt, face) => { draw.text.scale(devicePixelRatio); return draw.text.measure(Number(face), pt, words(p, n)) },
       blood_ui_image: (h, id, p, n, w, t) => BigInt(draw.image(Number(id), new Uint8Array(memory().buffer, p >>> 0, n >>> 0), Number(w), Number(t))),
-      blood_ui_image_release: (h, id) => { draw.release(Number(id)); return 1n },
+      blood_ui_image_release: (h, id) => { images.release(Number(id)); draw.release(Number(id)); return 1n },
       blood_ui_clipboard_read: (h, p, n) => fill(held.text, p, n),
       blood_ui_clipboard_write(h, p, n) {
         const text = words(p, n)

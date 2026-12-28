@@ -242,3 +242,14 @@ pub fn mac_frame_renderer(handle: u64) -> u64 {
     defer std.hot.box_put<Window>(handle, move win)
     win.drew
 }
+
+@target(os: "macos")
+@export("mac_frame_patch")
+pub fn patch_image(host: u64, id: u64, rgba: [u8], w: u64, h: u64, x: u64, y: u64, right: u64, bottom: u64) -> u64 {
+    if id == 0 || id > gfx.PICTURES { return 0 }
+    let win = std.hot.box_take<Window>(host)
+    defer std.hot.box_put<Window>(host, move win)
+    let bounds = [x, y, right, bottom]
+    let ok = if win.headless { win.offscreen.patch(id - 1, rgba, w, h, bounds) } else { win.output.patch(id - 1, rgba, w, h, bounds) }
+    if ok { 1 } else { 0 }
+}

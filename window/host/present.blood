@@ -84,7 +84,7 @@ fn Host.draw(h: Host, move f: Frame, mut t: Text, shown: bool) -> bool needs { s
         }
         h.lost_gpu(mut d)
     }
-    if !d.resources.draw(frame, mut d.software, w, tall) { return false }
+    if !d.resources.redraw(frame, mut d.changes, mut d.software, w, tall) { return false }
     let n = d.software.pixels().len() * 4
     if d.capture.len() != n { d.capture = Vec.zeroed_u8(n) }
     let _ = Win.read_pixels(mut d.capture, d.software.pixels(), n)

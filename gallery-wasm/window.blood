@@ -1,6 +1,6 @@
 namespace gallery.wasm
 
-priv struct Page { runner: ui.app.Runner<ui.app.Main, gallery.Msg>, state: gallery.Gallery }
+priv struct Page { runner: ui.app.Runner<ui.app.Main, gallery.Msg>, state: gallery.Gallery, images: nako.native.Images = nako.native.Images {} }
 
 @export("native_open")
 pub fn open(w: f32, h: f32) -> u64 {
@@ -27,9 +27,24 @@ pub fn turn(id: u64, w: f32, h: f32) -> u32 {
                 { g, mut sh => sh.window(ui.app.MAIN, "Gallery", g.window.w, g.window.h) },
                 { _, g, mut v => g.draw(mut v) },
                 { _, mut g, move msg, mut _cmds => g.on(msg) })
-            if running { 1 } else { page.runner.close(); 0 }
+            if !running { page.runner.close(); return 0 }
+            if page.runner.find_slot(ui.app.MAIN) is .Some(slot) && move page.runner.take_slot(slot) is .Some(lw) {
+                defer page.runner.restore_slot(slot, move lw)
+                if page.state.photo is .None && move sample() is .Some(pic) {
+                    page.state.photo = .Some(page.images.upload(mut lw.sh, move pic))
+                    lw.session.scene.invalidate()
+                }
+                page.images.step(mut lw.sh, mut lw.session.scene)
+            }
+            1
         }
         if on == 0 { let _ = std.hot.try_box_drop<Page>(id) }
         on
     }
+}
+
+/// A green square moving clockwise on a four-pixel grid.
+priv fn sample() -> Option<nako.native.DecodedImage> {
+    let data = std.enc.base64_decode_vec("iVBORw0KGgoAAAANSUhEUgAAAAQAAAAECAIAAAAmkwkpAAAACGFjVEwAAAAEAAAAAHzNZtAAAAAaZmNUTAAAAAAAAAAEAAAABAAAAAAAAAAAABcAZAAA+puH6QAAABxJREFUeJxjVFI1Z4ABJgYGhoA91RAOI7oMHAAAWO8CipbNjqEAAAAaZmNUTAAAAAEAAAACAAAAAQAAAAEAAAABABcAZAAAqEoM0QAAABNmZEFUAAAAAnicY1BSNS96uAkABjIChFj8JMUAAAAaZmNUTAAAAAMAAAABAAAAAgAAAAIAAAABABcAZAAAbhVV6QAAABRmZEFUAAAABHicY1BSNWcoergJAAaxAoRmOktHAAAAGmZjVEwAAAAFAAAAAgAAAAEAAAABAAAAAgAXAGQAAJn+t98AAAATZmRBVAAAAAZ4nGMoerhJSdUcAArHAoTlt29VAAAAAElFTkSuQmCC", .Standard) ?? return .None
+    nako.native.decode_image(data)
 }

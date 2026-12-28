@@ -1,0 +1,167 @@
+/// An animated PNG is a series of smaller PNGs painted on one canvas.
+namespace nako.native
+
+@derive(Copy)
+priv struct Patch {
+    x: u64, y: u64, w: u64, h: u64, delay: u64, dispose: u8, over: bool,
+    start: u64, end: u64,
+}
+
+struct Animation {
+    data: Vec<u8>,
+    w: u64, h: u64, palette: Vec<u8> = [], frames: Vec<Patch> = [], plays: u32 = 0,
+    next: u64 = 0, due: u64 = 0, rgba: Vec<u8> = [], previous: Vec<u8> = [],
+}
+
+/// Index the compressed patches, not a screenful of pixels for every frame.
+/// The poster can be separate: only an IDAT after the first fcTL is a frame.
+priv fn animation_of(b: [u8], width: u32, height: u32) -> Option<Animation> {
+    if !b.starts_with(b"\x89PNG\r\n\x1a\n") { return .None }
+    let a = Animation { data: [], w: width.to_u64(), h: height.to_u64() }
+    let count: u64 = 0
+    let seq: u32 = 0
+    let poster = false
+    let at: u64 = 33
+    while at + 12 <= b.len() {
+        let size = std.bytes.load_u32_be(b, at).to_u64()
+        let end = at + 12 + size
+        if end > b.len() { return .None }
+        let tag = b[at + 4..at + 8]
+        let d = b[at + 8..end - 4]
+        if tag.starts_with(b"acTL") || tag.starts_with(b"fcTL") || tag.starts_with(b"fdAT") {
+            if std.hash.crc32(b[at + 4..end - 4]) != std.bytes.load_u32_be(b, end - 4) { return .None }
+        }
+        if tag.starts_with(b"acTL") {
+            if count != 0 || size != 8 { return .None }
+            count = std.bytes.load_u32_be(d, 0).to_u64()
+            if count == 0 || count > 65_536 { return .None }
+            a.plays = std.bytes.load_u32_be(d, 4)
+        } else if tag.starts_with(b"fcTL") {
+            if size != 26 || a.frames.len() >= count || std.bytes.load_u32_be(d, 0) != seq { return .None }
+            seq += 1
+            let w = std.bytes.load_u32_be(d, 4).to_u64()
+            let h = std.bytes.load_u32_be(d, 8).to_u64()
+            let x = std.bytes.load_u32_be(d, 12).to_u64()
+            let y = std.bytes.load_u32_be(d, 16).to_u64()
+            if w == 0 || h == 0 || x + w > a.w || y + h > a.h || d[24] > 2 || d[25] > 1 { return .None }
+            if !poster && (w != a.w || h != a.h) { return .None }
+            let den = std.bytes.load_u16_be(d, 22).to_u64()
+            let ns = std.bytes.load_u16_be(d, 20).to_u64() * 1_000_000_000 / (if den == 0 { 100 } else { den })
+            a.frames.push(Patch { x, y, w, h, delay: std.num.max(ns, 10_000_000), dispose: d[24], over: d[25] == 1, start: end, end })
+        } else if tag.starts_with(b"IDAT") {
+            if count == 0 { return .None }
+            poster = true
+            if a.frames.len() == 1 && seq == 1 { a.frames[0].end = end }
+        } else if tag.starts_with(b"fdAT") {
+            if !poster || a.frames.len() == 0 || size < 4 || std.bytes.load_u32_be(d, 0) != seq { return .None }
+            seq += 1
+            let last = a.frames.len() - 1
+            a.frames[last].end = end
+        } else if tag.starts_with(b"PLTE") || tag.starts_with(b"tRNS") {
+            if !poster { a.palette.push_bytes(b[at..end]) }
+        } else if tag.starts_with(b"IEND") {
+            if count == 0 || a.frames.len() != count || a.frames.any({ f => f.start == f.end }) { return .None }
+            a.data = b.to_vec()
+            return .Some(move a)
+        }
+        at = end
+    }
+    .None
+}
+
+priv fn png_chunk(mut out: Vec<u8>, tag: [u8], data: [u8]) {
+    out.push_u32_be(data.len().to_u32())
+    out.push_bytes(tag)
+    out.push_bytes(data)
+    out.push_u32_be(std.hash.crc32_from(std.hash.crc32(tag), data))
+}
+
+/// fdAT adds a sequence number to an ordinary IDAT. Let the PNG decoder
+/// handle the filters, palette, transparency and interlacing for each patch.
+priv fn read_patch(a: Animation, f: Patch) -> Option<image.Image> {
+    let b = a.data.view_of()
+    let header: Vec<u8> = []
+    header.push_u32_be(f.w.to_u32())
+    header.push_u32_be(f.h.to_u32())
+    header.push_bytes(b[24..29])
+    let out: Vec<u8> = []
+    out.push_bytes(b[0..8])
+    png_chunk(mut out, b"IHDR", header)
+    out.push_bytes(a.palette)
+    let at = f.start
+    while at < f.end {
+        let end = at + 12 + std.bytes.load_u32_be(b, at).to_u64()
+        let tag = b[at + 4..at + 8]
+        if tag.starts_with(b"IDAT") { out.push_bytes(b[at..end]) }
+        if tag.starts_with(b"fdAT") { png_chunk(mut out, b"IDAT", b[at + 12..end - 4]) }
+        at = end
+    }
+    png_chunk(mut out, b"IEND", b"")
+    (try image.decode(out, image.Caps {})).ok()
+}
+
+/// Both the decoder and the window use straight alpha.
+priv fn blend_row(mut dst: [u8], src: [u8]) {
+    let i: u64 = 0
+    while i < src.len() {
+        let top = src[i + 3].to_u32()
+        if top > 0 {
+            let under = dst[i + 3].to_u32() * (255 - top)
+            let alpha = top * 255 + under
+            for c in i..i + 3 {
+                dst[c] = ((src[c].to_u32() * top * 255 + dst[c].to_u32() * under + alpha / 2) / alpha).to_u8()
+            }
+            dst[i + 3] = ((alpha + 127) / 255).to_u8()
+        }
+        i += 4
+    }
+}
+
+priv fn dispose_patch(mut a: Animation, f: Patch) {
+    if f.dispose == 0 { return }
+    let n = f.w * 4
+    for y in 0..f.h {
+        let at = ((f.y + y) * a.w + f.x) * 4
+        if f.dispose == 1 { for i in at..at + n { a.rgba[i] = 0 } }
+        else { a.rgba.copy_from_slice(at, a.previous, y * n, n) }
+    }
+    a.previous.clear()
+}
+
+priv fn paint_patch(mut a: Animation, f: Patch, pixels: [u8]) {
+    let n = f.w * 4
+    for y in 0..f.h {
+        let at = ((f.y + y) * a.w + f.x) * 4
+        if f.dispose == 2 { a.previous.push_bytes(a.rgba.view_of()[at..at + n]) }
+        if f.over { blend_row(mut a.rgba.slice_mut(at, at + n), pixels[y * n..(y + 1) * n]) }
+        else { a.rgba.copy_from_slice(at, pixels, y * n, n) }
+    }
+}
+
+priv fn advance_png(mut a: Animation, now: u64) -> bool {
+    if a.due == std.u64.MAX || now < a.due { return false }
+    let f = a.frames[a.next]
+    let .Some(patch) = move read_patch(a, f) else { a.due = std.u64.MAX; return false }
+    if a.next == 0 {
+        a.previous.clear()
+        a.rgba.clear()
+        a.rgba.resize_u8(a.w * a.h * 4, 0)
+    } else { let last = a.frames[a.next - 1]; dispose_patch(mut a, last) }
+    paint_patch(mut a, f, patch.pixels)
+    a.due = if a.due + f.delay <= now { now + f.delay } else { a.due + f.delay }
+    a.next += 1
+    if a.next == a.frames.len() {
+        a.next = 0
+        if a.plays > 0 { a.plays -= 1; if a.plays == 0 { a.due = std.u64.MAX } }
+    }
+    true
+}
+
+/// The disposal of the previous patch can change pixels outside this one.
+priv fn changed_bounds(a: Animation, index: u64) -> [u64; 4] {
+    if index == 0 { return [0, 0, a.w, a.h] }
+    let p = a.frames[index]
+    let last = a.frames[index - 1]
+    if last.dispose == 0 { return [p.x, p.y, p.x + p.w, p.y + p.h] }
+    [std.num.min(p.x, last.x), std.num.min(p.y, last.y), std.num.max(p.x + p.w, last.x + last.w), std.num.max(p.y + p.h, last.y + last.h)]
+}

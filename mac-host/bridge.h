@@ -9,6 +9,8 @@ void mac_frame_prefer_cpu(uint64_t handle, uint32_t on);
 uint64_t mac_frame_renderer(uint64_t handle);
 uint64_t mac_frame_image(uint64_t handle, uint64_t id, const uint8_t *rgba, uint64_t len,
                          uint64_t width, uint64_t height, uint64_t stride, uint32_t bgra);
+uint64_t mac_frame_patch(uint64_t host, uint64_t id, const uint8_t *rgba, uint64_t len, uint64_t w, uint64_t h,
+                              uint64_t x, uint64_t y, uint64_t right, uint64_t bottom);
 void mac_frame_forget(uint64_t handle, uint64_t id);
 uint32_t mac_frame_present(uint64_t handle, UiMetal *ctx, uint32_t w, uint32_t h, float scale,
     float sidebar, const QuadInst *, uint64_t, const TriInst *, uint64_t,

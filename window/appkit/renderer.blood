@@ -61,16 +61,16 @@ priv fn bitmap(layer: Object, space: Object, pixels: [u32], w: u64, h: u64) -> b
 }
 
 fn draw(mut renderer: Renderer, layer: Object, frame: gfx.Frame, mut resources: gfx.Resources,
-    mut surface: paint.Surface, w: u32, h: u32) -> Option<gfx.Backend> needs { AppKit, gfx.Driver, metal.Metal } {
+    mut changes: gfx.Changes, mut surface: paint.Surface, w: u32, h: u32) -> Option<gfx.Backend> needs { AppKit, gfx.Driver, metal.Metal } {
     match move renderer {
         .Metal(p) => {
-            let shown = metal.present(mut p, frame, mut resources, mut surface, w, h, true)
+            let shown = metal.present_retained(mut p, frame, mut resources, mut changes, mut surface, w, h, true)
             renderer = .Metal(move p)
             shown
         }
         .Bitmap(space) => {
             renderer = .Bitmap(space)
-            if resources.draw(frame, mut surface, w, h) && bitmap(layer, space, surface.pixels(), w.to_u64(), h.to_u64()) { .Some(.Cpu) } else { .None }
+            if resources.redraw(frame, mut changes, mut surface, w, h) && bitmap(layer, space, surface.pixels(), w.to_u64(), h.to_u64()) { .Some(.Cpu) } else { .None }
         }
     }
 }
