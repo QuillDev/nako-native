@@ -195,6 +195,23 @@ fn layers(w: u32, h: u32, scale: f32, side: f32,
     }
 }
 
+/// Color glyphs sample the first external image instead of the coverage mask.
+pub fn color_glyph(g: gfx.GlyphInst, key: u32, scale: f32) -> ui.engine.ImageInst {
+    let p = std.simd.f32x2.to_array(g.pos)
+    let size = std.simd.f16x2.to_array(g.size)
+    let uv = std.simd.f16x2.to_array(g.uv_pos)
+    let extent = std.simd.f16x2.to_array(g.uv_size)
+    let x = uv[0].to_f32()
+    let y = uv[1].to_f32()
+    let flags = ui.engine.IMAGE_CLIP_INDEX | ((g.clip_ix & 65535) << 16) | ((key & 255) << 8)
+    ui.engine.ImageInst {
+        image: ui.IMAGE_EXTERNAL | 1, flags: flags | (if key >= 256 { ui.engine.QUAD_OVERLAY } else { 0 }),
+        rect: std.simd.f32x4.from_array([p[0] / scale, p[1] / scale, size[0].to_f32() / scale, size[1].to_f32() / scale]),
+        clip: std.simd.f32x4.splat(0.0), tint: std.simd.f16x4.splat(std.simd.f16x4.to_array(g.color)[3]),
+        uv: std.simd.f32x4.from_array([x, y, x + extent[0].to_f32(), y + extent[1].to_f32()])
+    }
+}
+
 /// Assemble kit primitives with glyphs shaped by the native text host. Each glyph
 /// carries a draw band in 0..255, plus 256 when it belongs to the overlay.
 pub fn kit_frame(w: u32, h: u32, scale: f32, side: f32,

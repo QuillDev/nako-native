@@ -30,23 +30,6 @@ fn Sheet.new() -> Sheet {
     }
 }
 
-/// Color glyphs sample the first external image instead of the coverage mask.
-priv fn emoji(g: gfx.GlyphInst, key: u32, scale: f32) -> ui.engine.ImageInst {
-    let p = std.simd.f32x2.to_array(g.pos)
-    let size = std.simd.f16x2.to_array(g.size)
-    let uv = std.simd.f16x2.to_array(g.uv_pos)
-    let extent = std.simd.f16x2.to_array(g.uv_size)
-    let x = uv[0].to_f32()
-    let y = uv[1].to_f32()
-    let flags = ui.engine.IMAGE_CLIP_INDEX | ((g.clip_ix & 65535) << 16) | ((key & 255) << 8)
-    ui.engine.ImageInst {
-        image: ui.IMAGE_EXTERNAL | 1, flags: flags | (if key >= 256 { ui.engine.QUAD_OVERLAY } else { 0 }),
-        rect: std.simd.f32x4.from_array([p[0] / scale, p[1] / scale, size[0].to_f32() / scale, size[1].to_f32() / scale]),
-        clip: std.simd.f32x4.splat(0.0), tint: std.simd.f16x4.splat(std.simd.f16x4.to_array(g.color)[3]),
-        uv: std.simd.f32x4.from_array([x, y, x + extent[0].to_f32(), y + extent[1].to_f32()])
-    }
-}
-
 fn Sheet.shape(mut s: Sheet, font: u64, r: ui.engine.TextRun, text: [u8], original: u64, scale: f32, band: u32) needs { Text } {
     let over = r.align & 128 != 0
     let key = band | (if over { 256 } else { 0 })
@@ -56,7 +39,7 @@ fn Sheet.shape(mut s: Sheet, font: u64, r: ui.engine.TextRun, text: [u8], origin
     for i in s.n..s.n + added.to_u64() {
         let g = s.glyphs[i]
         if g.clip_ix >> 30 == 3 {
-            if s.images.len() < gfx.MOST_IMAGES { s.images.push(emoji(g, key, scale)) }
+            if s.images.len() < gfx.MOST_IMAGES { s.images.push(host.color_glyph(g, key, scale)) }
         } else {
             s.glyphs[s.n] = g
             s.keys[s.n] = key

@@ -39,6 +39,13 @@ fn Host.present(h: Host, move f: Frame, runs: [ui.engine.TextRun], icons: [ui.en
     for i in runs { if text_run(i, bytes, f.clips, have) is .Some(r) { t.place(mut p, r, bytes[i.byte_off.to_u64()..i.byte_off.to_u64() + i.byte_len.to_u64()]) } }
     f.glyphs = in_order(move p.glyphs, move p.keys)
     f.clips = move p.clips
+    let room = std.num.min(MOST_IMAGES - std.num.min(f.images.items.len(), MOST_IMAGES), p.images.len())
+    if room != 0 {
+        let images = [i for i in f.images.items]
+        let keys = [k for k in f.images.keys]
+        for i in 0..room { images.push(p.images[i]); keys.push(p.image_keys[i]) }
+        f.images = in_order(move images, move keys)
+    }
     let drew = h.draw(move f, mut t, shown)
     std.hot.box_restore<Text>(move lease, move t)
     if drew { (now() - from) / 1000 } else { 0 }
@@ -63,6 +70,10 @@ fn Host.draw(h: Host, move f: Frame, mut t: Text, shown: bool) -> bool needs { s
         if !d.resources.atlas_rows(t.atlas, t.from, t.to) { return false }
         t.from = ATLAS
         t.to = 0
+    }
+    if t.recolored {
+        if !d.resources.upload(PICTURES, paint.Bitmap { w: COLORS, h: COLORS, px: t.colors.clone() }) { return false }
+        t.recolored = false
     }
     if h.try_gpu(true) {
         let result = try h.draw_gpu(mut d, frame, shown, w, tall)

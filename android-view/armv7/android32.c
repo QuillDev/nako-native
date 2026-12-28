@@ -23,13 +23,14 @@ int b32_pthread_cond_timedwait_monotonic_np(u64 cv, u64 mu, const i64 *until) {
 }
 
 // The kit's text code: handles are pointers and lengths are 64-bit in C.
-void *ui_text_create(float); void ui_text_set_scale(void *, float); void ui_text_begin_frame(void *); void ui_text_destroy(void *);
+void ui_text_android_vm(u64); void *ui_text_create(float); void ui_text_set_scale(void *, float); void ui_text_begin_frame(void *); void ui_text_destroy(void *);
 void ui_measure_forget_text(const void *); void *ui_text_atlas(const void *); void *ui_text_colors(const void *);
 bool ui_text_take_dirty(void *, uint32_t *, uint32_t *), ui_text_take_colors(void *, uint32_t *, uint32_t *);
 bool ui_text_register_face(void *, uint32_t, const void *, u64, uint32_t), ui_text_font_metrics(void *, float, uint32_t, float *);
 void ui_measure_note_face(const void *, uint32_t, const void *, u64, uint32_t, bool);
 float ui_text_measure(void *, float, const void *, u64, float, uint32_t, const void *, u64);
 uint32_t ui_text_shape(void *, const void *, uint32_t, const void *, u64, bool, void *, uint32_t, uint32_t, void *, uint32_t *, uint32_t, uint32_t);
+void b32_ui_text_android_vm(u64 vm) { ui_text_android_vm(vm); }
 u64 b32_ui_text_create(float s) { return U(ui_text_create(s)); }
 void b32_ui_text_set_scale(u64 t, float s) { ui_text_set_scale(P(t), s); }
 void b32_ui_text_begin_frame(u64 t) { ui_text_begin_frame(P(t)); }
@@ -63,6 +64,7 @@ static u64 j_object(u64 e, u64 c, u64 m, const jvalue *a) { return U((*env)->Cal
 static u64 j_array(u64 e, jint n) { return U((*env)->NewByteArray(env, n)); }
 static jint j_length(u64 e, u64 a) { return (*env)->GetArrayLength(env, P(a)); }
 static void j_put(u64 e, u64 a, jint at, jint n, const jbyte *b) { (*env)->SetByteArrayRegion(env, P(a), at, n, b); }
+static jint j_vm(u64 e, u64 *vm) { JavaVM *own = NULL; jint rc = (*env)->GetJavaVM(env, &own); *vm = U(own); return rc; }
 static void j_get(u64 e, u64 a, jint at, jint n, jbyte *b) { (*env)->GetByteArrayRegion(env, P(a), at, n, b); }
 
 void wide_Java_moe_quill_nativeui_BloodView_runApp(u64, u64);
@@ -72,7 +74,7 @@ JNIEXPORT void Java_moe_quill_nativeui_BloodView_runApp(JNIEnv *e, jclass c) {
     env = e;
     slots[16] = U(j_describe); slots[17] = U(j_clear); slots[19] = U(j_push); slots[20] = U(j_pop);
     slots[113] = U(j_method); slots[116] = U(j_object); slots[119] = U(j_bool); slots[143] = U(j_void);
-    slots[171] = U(j_length); slots[176] = U(j_array); slots[200] = U(j_get); slots[208] = U(j_put); slots[228] = U(j_check);
+    slots[171] = U(j_length); slots[176] = U(j_array); slots[200] = U(j_get); slots[208] = U(j_put); slots[219] = U(j_vm); slots[228] = U(j_check);
     wide_env[0] = U(slots);
     wide_Java_moe_quill_nativeui_BloodView_runApp(U(wide_env), U(c));
 }
