@@ -171,3 +171,15 @@ pub fn renderer(id: u64) -> u64 {
         win.drew
     } }
 }
+
+@export("blood_ui_image_patch")
+pub fn patch_image(host: u64, id: u64, rgba: [u8], w: u64, h: u64, x: u64, y: u64, right: u64, bottom: u64) -> u64 {
+    if id == 0 || id > gfx.PICTURES { return 0 }
+    provide { std.Unsafe } { provide { Native } {
+        let handle = handle_of(host)
+        if handle == 0 { return 0 }
+        let win = std.hot.box_take<Window>(handle)
+        defer std.hot.box_put<Window>(handle, move win)
+        if win.renderer.patch(id - 1, rgba, w, h, [x, y, right, bottom]) { 1 } else { 0 }
+    } }
+}

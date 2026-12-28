@@ -1,0 +1,118 @@
+/// Decode off the UI thread, then keep one image store per window.
+namespace nako.native
+
+pub struct DecodedImage {
+    pub w: u32, pub h: u32, pub rgba: Vec<u8>,
+    animation: Option<Animation> = .None,
+}
+
+/// Bound the poster's long side. Animated frames keep their original resolution
+/// so the same upload can also be shown at full size.
+pub fn decode_image(bytes: [u8], side: u32 = 8192) -> Option<DecodedImage> {
+    let .Some(full) = (try image.decode(bytes, image.Caps {})).ok() else { return .None }
+    let animation = animation_of(bytes, full.w, full.h)
+    let most = std.num.max(full.w, full.h)
+    if most <= side { return .Some(DecodedImage { w: full.w, h: full.h, rgba: full.pixels.clone(), animation }) }
+    let w = std.num.max((full.w.to_u64() * side.to_u64() / most.to_u64()).to_u32(), 1)
+    let h = std.num.max((full.h.to_u64() * side.to_u64() / most.to_u64()).to_u32(), 1)
+    let .Some(small) = (try image.resize(full, w, h)).ok() else { return .None }
+    .Some(DecodedImage { w, h, rgba: small.pixels.clone(), animation })
+}
+
+pub struct Images {
+    playing: Map<u32, Animation> = Map.new(),
+    due: u64 = std.u64.MAX,
+    masks: Vec<ui.Rect> = [],
+}
+
+pub fn Images.upload(mut store: Images, mut window: ui.Window, move p: DecodedImage) -> nako.ui.Image needs { ui.WindowHost } {
+    let id = window.upload_image(p.rgba, p.w.to_u64(), p.h.to_u64())
+    let kind = nako.ui.ImageKind.Still
+    if !id.is_none() && move p.animation is .Some(a) {
+        store.playing.insert(id.raw, move a)
+        kind = if std.os.target() is .Wasm { .Surface } else { .Animated }
+    }
+    nako.ui.Image { id, w: p.w.to_f32(), h: p.h.to_f32(), kind }
+}
+
+pub fn Images.release(mut store: Images, mut window: ui.Window, id: ui.ImageId) needs { ui.WindowHost } {
+    let _ = store.playing.remove(id.raw)
+    window.release_image(id)
+}
+
+/// A covered window can pause all textures, or play only the foreground one.
+@derive(Copy)
+pub enum ImagePlayback { All, Paused, Only(ui.ImageId) }
+
+/// Step once after drawing. The frame already excludes clipped textures.
+/// A new frame needs only a paint, not another build or layout.
+pub fn Images.step<Msg>(mut store: Images, mut window: ui.Window, mut scene: ui.Scene<Msg>, playback: ImagePlayback = .All, cutouts: [ui.Rect] = []) needs { Window } {
+    if std.os.target() is .Wasm {
+        place_images(mut store, scene, cutouts)
+        return
+    }
+    store.due = std.u64.MAX
+    if playback is .Paused || store.playing.len() == 0 { return }
+    let now = ui.WindowHost.now_ns()
+    let paint = false
+    let due = std.u64.MAX
+    for i in 0..window.core.fb.images.len() {
+        let id = window.core.fb.images[i].image
+        if playback is .Only(one) && one.raw != id { continue }
+        let _ = store.playing.modify(id) { mut a =>
+            let next = a.next
+            if advance_png(mut a, now) {
+                let b = changed_bounds(a, next)
+                if next != 0 && ImageHost.patch(window.host_handle(), id.to_u64(), a.rgba, a.w, a.h, b[0], b[1], b[2], b[3]) != 0 {
+                    paint = true
+                } else {
+                    paint = !window.replace_image(ui.ImageId { raw: id }, a.rgba, a.w, a.h).is_none() || paint
+                }
+            }
+            due = std.num.min(due, a.due)
+        }
+    }
+    store.due = due
+    if paint {
+        let active = scene.wants_frame()
+        let _ = window.present(mut scene, .Paint, active)
+    }
+}
+
+pub fn Images.wait_ms(store: Images, limit: u64) -> u64 needs { ui.WindowHost } {
+    if store.due == std.u64.MAX { return limit }
+    let now = ui.WindowHost.now_ns()
+    std.num.min(limit, if store.due > now { (store.due - now + 999_999) / 1_000_000 } else { 1 })
+}
+
+pub extern service ImageHost {
+    fn patch(host: u64, id: u64, rgba: [u8], w: u64, h: u64, x: u64, y: u64, right: u64, bottom: u64) -> u64 = "blood_ui_image_patch";
+    fn place(id: u32, data: [u8], x: f32, y: f32, w: f32, h: f32, radius: f32, cx: f32, cy: f32, cw: f32, ch: f32) = "nako_image_place";
+    fn cutout(x: f32, y: f32, size: f32) = "nako_image_cutout";
+    fn done() = "nako_image_done";
+}
+
+priv fn same_masks(previous: [ui.Rect], current: [ui.Rect]) -> bool {
+    if previous.len() != current.len() { return false }
+    for i in 0..previous.len() {
+        let a = previous[i]
+        let b = current[i]
+        if a.x != b.x || a.y != b.y || a.w != b.w { return false }
+    }
+    true
+}
+
+priv fn place_images<Msg>(mut store: Images, scene: ui.Scene<Msg>, cutouts: [ui.Rect]) needs { ImageHost } {
+    if !scene.surfaces_changed() && same_masks(store.masks, cutouts) { return }
+    store.masks = cutouts.to_vec()
+    for b in cutouts { ImageHost.cutout(b.x, b.y, b.w) }
+    for place in scene.surfaces() {
+        if !place.visible || place.slot_id & nako.ui.IMAGE_SLOT == 0 { continue }
+        let id = place.slot_id ^ nako.ui.IMAGE_SLOT
+        let .Some(png) = store.playing.get_view(id) else { continue }
+        let a = place.rect
+        let c = place.clip
+        ImageHost.place(id, png.data.view_of(), a.x, a.y, a.w, a.h, place.radii.tl, c.x, c.y, c.w, c.h)
+    }
+    ImageHost.done()
+}

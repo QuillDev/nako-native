@@ -46,6 +46,12 @@ In a browser, pass `transparent: true` to `createWindow` to show the page behind
 
 For pixel art and single-line labels, opt in with `createWindow({ artwork: {} })` and provide the `native_artwork` export described in [the renderer guide](renderer/README.md#pixel-artwork). The host supplies the module and imports. Optional `load` and `resolve` callbacks handle custom sources. `window.artwork.snapshot(w, h, scale)` accepts offscreen UI lanes through `raster`; if `waiting` is set, await it and replay before calling `take()` for the bitmap.
 
+## Images
+
+Keep one `nako.native.Images {}` per window. `nako.native.decode_image(bytes)` returns an optional decoded raster image and can run on a worker. On the window thread, `images.upload(mut window, move decoded)` gives you a `nako.ui.Image`. Use `pic.draw(mut v, "photo", pic.fit(area))` for either stills or animated PNGs. Release the upload with `images.release(mut window, pic.id)`.
+
+After each turn, call `images.step(mut window, mut scene)` with `nako.native.Window` provided. Use `images.wait_ms(limit)` for the runner’s idle timeout. Native playback follows visible textures. The browser host plays the original on a surface; set `allow_surface` to false to show the poster under an overlay. See [the gallery](gallery-wasm/window.blood).
+
 ## Android keyboard
 
 Compile `android-host/kotlin/KeyboardSurfaceView.kt` with the activity. Extend `nako.android.KeyboardSurfaceView` and pass the host event callback `(kind, mods, a, b)`. Set `secret` before `field` for password inputs, set `multiline` for a multiline editor and call `tapped()` after a tap moves the caret. Set `shiftForNewline = true` only if the editor uses Shift+Enter for line breaks.

@@ -642,3 +642,18 @@ fn text_from(s: [u8]) -> str {
     let end = whole(s, s.find_index({ b => b == 0 }) ?? s.len())
     std.text.from_utf8_lossy(s[0..end])
 }
+
+@target(os: "windows")
+@export("blood_ui_image_patch")
+pub fn patch_image(host: u64, id: u64, rgba: [u8], w: u64, h: u64, x: u64, y: u64, right: u64, bottom: u64) -> u64 {
+    if id == 0 || id > gfx.PICTURES { return 0 }
+    provide { std.Unsafe } { provide { Win, Words, Reader, Graphics } {
+        let .Some(shell) = enter(host) else { return 0 }
+        defer shell.leave()
+        let at = shell.read().drawing
+        if at == 0 { return 0 }
+        let d = std.hot.box_take<Drawing>(at)
+        defer std.hot.box_put<Drawing>(at, move d)
+        if d.resources.patch(id - 1, rgba, w, h, [x, y, right, bottom]) { 1 } else { 0 }
+    } }
+}

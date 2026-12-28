@@ -218,6 +218,12 @@ uint64_t ui_metal_read_pixels(UiMetal *m, uint8_t *dst, uint64_t cap) {
 uint32_t ui_metal_upload_image(UiMetal *m, uint32_t id, const uint8_t *data, uint64_t n, uint32_t w, uint32_t h) {
     return id <= 256 && data ? mac_frame_image(m->handle, id, data, n, w, h, 4ull * w, 0) : 0;
 }
+uint64_t blood_ui_image_patch(uint64_t host, uint64_t id, const uint8_t *rgba, uint64_t len, uint64_t w, uint64_t h,
+                              uint64_t x, uint64_t y, uint64_t right, uint64_t bottom) {
+    BORROW_SHELL(s, host);
+    if (!s || !s->metal) return 0;
+    return mac_frame_patch(s->metal->handle, id, rgba, len, w, h, x, y, right, bottom);
+}
 void ui_metal_release_image(UiMetal *m, uint32_t id) {
     if (id <= 256) mac_frame_forget(m->handle, id);
 }

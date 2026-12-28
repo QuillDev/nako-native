@@ -7,6 +7,7 @@ linear struct Window {
     display: presenter.Presenter
     offscreen: gfx.Resources
     surface: paint.Surface
+    changes: gfx.Changes = gfx.Changes.new()
     sheet: Sheet
     used: [bool; 256] = [false; 256]
 }
@@ -123,7 +124,7 @@ pub fn show(handle: u64, font: u64, w: u32, h: u32, scale: f32, effective: f32, 
         if !win.sheets(font) { return 0 }
         let off = win.target is .Memory
         if off {
-            if !win.offscreen.draw(frame, mut win.surface, width, height) { return 0 }
+            if !win.offscreen.redraw(frame, mut win.changes, mut win.surface, width, height) { return 0 }
         } else {
             let result = win.display.present(win.target, frame, width, height, std.perf.now_ns())
             if result is .Some(.Vulkan) { return 1 }
@@ -131,7 +132,15 @@ pub fn show(handle: u64, font: u64, w: u32, h: u32, scale: f32, effective: f32, 
         }
         let source = if off { win.surface.pixels() } else { win.display.pixels() }
         if source.len() != pixels.len() { return 0 }
-        for i in 0..source.len() { pixels[i] = source[i] }
+        // The shell keeps the last CPU pixels until resize. A fresh surface
+        // (including after GPU recovery) always reports complete damage.
+        let damage = if off { win.changes.damage() } else { win.display.damage() }
+        for b in damage {
+            for y in b[1]..b[3] {
+                let row = y * width.to_u64()
+                for i in row + b[0]..row + b[2] { pixels[i] = source[i] }
+            }
+        }
         2
     } }
 }
@@ -150,4 +159,33 @@ pub fn prefer_cpu(handle: u64, on: u32) {
         defer std.hot.box_put<Window>(handle, move win)
         win.display.prefer_cpu(on != 0)
     } }
+}
+
+@target(os: "linux")
+@export("nako_linux_patch")
+pub fn patch_image(host: u64, id: u64, rgba: [u8], w: u64, h: u64, x: u64, y: u64, right: u64, bottom: u64) -> u64 {
+    if id == 0 || id > gfx.PICTURES { return 0 }
+    let win = std.hot.box_take<Window>(host)
+    defer std.hot.box_put<Window>(host, move win)
+    let bounds = [x, y, right, bottom]
+    let ok = if win.target is .Memory { win.offscreen.patch(id - 1, rgba, w, h, bounds) } else { win.display.patch(id - 1, rgba, w, h, bounds) }
+    if ok { 1 } else { 0 }
+}
+
+/// Bounding rectangle for a single transfer to the compositor.
+@target(os: "linux")
+@export("nako_linux_damage")
+pub fn damage(handle: u64, mut out: [u32]) {
+    if out.len() < 4 { return }
+    let win = std.hot.box_take<Window>(handle)
+    defer std.hot.box_put<Window>(handle, move win)
+    let damage = win.display.damage()
+    if damage.len() == 0 { for i in 0..4u64 { out[i] = 0 }; return }
+    for i in 0..4u64 { out[i] = damage[0][i].to_u32() }
+    for b in damage {
+        for i in 0..2u64 {
+            out[i] = std.num.min(out[i], b[i].to_u32())
+            out[i + 2] = std.num.max(out[i + 2], b[i + 2].to_u32())
+        }
+    }
 }
