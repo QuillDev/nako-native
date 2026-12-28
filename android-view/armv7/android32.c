@@ -31,6 +31,8 @@ void ui_measure_note_face(const void *, uint32_t, const void *, u64, uint32_t, b
 float ui_text_measure(void *, float, const void *, u64, float, uint32_t, const void *, u64);
 uint32_t ui_text_shape(void *, const void *, uint32_t, const void *, u64, bool, void *, uint32_t, uint32_t, void *, uint32_t *, uint32_t, uint32_t);
 void b32_ui_text_android_vm(u64 vm) { ui_text_android_vm(vm); }
+// Blood takes 64-bit lengths, so this build keeps FreeType and HarfBuzz.
+void b32_ui_text_letters(u64 place, u64 draw) { (void)place; (void)draw; }
 u64 b32_ui_text_create(float s) { return U(ui_text_create(s)); }
 void b32_ui_text_set_scale(u64 t, float s) { ui_text_set_scale(P(t), s); }
 void b32_ui_text_begin_frame(u64 t) { ui_text_begin_frame(P(t)); }

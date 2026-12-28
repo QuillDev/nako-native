@@ -9,12 +9,17 @@ pub extern service Activity {
     fn release(win: u64) = "ANativeWindow_release";
     /// Emoji are drawn through the VM.
     fn emoji(vm: u64) = "ui_text_android_vm";
+    /// Hands the text code the two calls that place and draw letters.
+    fn letters(place: u64, draw: u64) = "ui_text_letters";
+    @c_symbol("nako_text_place") fn place() -> std.ffi.CFn<fn([u8], u32, [u8], f32, mut [nako.text.Placed]) -> i32>
+    @c_symbol("nako_text_draw") fn draw() -> std.ffi.CFn<fn([u8], u32, u32, f32, f32, mut [u8], mut [i32]) -> i32>
 }
 
 /// Bind only for the lifetime of the Java call, on its thread.
 pub fn run(env: u64, class: u64, start: () -> () from { start }) needs { std.Unsafe, Activity, Jni } {
     let vm: u64 = 0
     if Jni.vm(slot(env, 219), env, mut vm) == 0 { Activity.emoji(vm) }
+    Activity.letters(Activity.place().raw(), Activity.draw().raw())
     let p = std.ffi.MutPtr.from_raw<View>(Activity.base().raw())
     p.write(View { env, class })
     defer p.write(View { env: 0, class: 0 })

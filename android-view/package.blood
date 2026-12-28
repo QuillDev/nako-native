@@ -1,9 +1,9 @@
 /// Opt-in Android view. The app links libnako_native.
 Package {
     name: "android_view"
-    deps: [Dep { name: "android_host", allow_ffi: true }]
+    deps: [Dep { name: "android_host", allow_ffi: true }, Dep { name: "nako.text", source: .Git { url: "https://github.com/QuillDev/nako-text.git", tag: "v0.1.0" }, allow_ffi: true, allow_callbacks: ["nako_text_draw", "nako_text_place"] }]
     ffi: Ffi {
-        symbols: ["nako_view_env", "ui_android_*", "ui_text_android_vm", "@indirect",
+        symbols: ["nako_view_env", "ui_android_*", "ui_text_android_vm", "ui_text_letters", "nako_text_*", "@indirect",
             "ANativeWindow_fromSurface", "ANativeWindow_release", "syscall"]
     }
 }
