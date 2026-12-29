@@ -1,0 +1,13 @@
+/// Draws the kit's panels with the renderer, and gives it a window's keys, for programs that draw a scene of their own as well.
+Package {
+    name: "panels"
+    caps: []
+    ffi: Ffi {}
+    deps: [
+        Dep { name: "gfx" }
+        Dep { name: "paint" }
+        Dep { name: "input" }
+        Dep { name: "ui", allow_ffi: true }
+        Dep { name: "image", source: .Blood }
+    ]
+}

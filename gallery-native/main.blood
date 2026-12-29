@@ -20,13 +20,13 @@ fn update(mut scene: ui.Scene<gallery.Msg>, mut app: App, mut shell: ui.Window) 
     if app.focus_search {
         app.focus_search = false
         for f in scene.slab.v.fields {
-            if field(scene, f.id) == "Search list" {
+            if panels.field(scene, f.id) == "Search list" {
                 scene.input(mut app, ui.Input.Focus { id: f.id })
                 break
             }
         }
     }
-    if app.g.focused(field(scene, scene.focused())) {
+    if app.g.focused(panels.field(scene, scene.focused())) {
         app.g.compose()
         scene.invalidate()
         let _ = scene.step(app, mut shell, app.g.text)
@@ -37,7 +37,8 @@ fn run(check: bool) -> u8 needs { desktop.Host, gfx.Driver, std.Unsafe, std.sys.
     let retina: u32 = if std.os.target() is .MacOs && !check { 2 } else { 1 }
     let win = desktop.Window.open("Nako UI gallery", 1200 * retina, 900 * retina) ?? return 1
     defer desktop.Window.close(move win)
-    let .Some(text) = font(mut win) else { std.sys.Stdio.eprintln("Run from the repository root with gallery-native/inter.png"); return 2 }
+    let .Some((mask, text)) = panels.font(std.sys.Fs.read("window/panels/inter.png") ?? []) else { std.sys.Stdio.eprintln("Run from the repository root with window/panels/inter.png"); return 2 }
+    if !win.atlas(move mask) { return 2 }
     let app = App { g: gallery.Gallery { text } }
     let scene = ui.Scene.open<gallery.Msg>(1024, app.g.window.w, app.g.window.h)
     let shell = ui.Window.headless(.Light)
@@ -61,7 +62,7 @@ fn run(check: bool) -> u8 needs { desktop.Host, gfx.Driver, std.Unsafe, std.sys.
         let frame = gfx.Frame.new(width.to_u32(), height.to_u32(), scale)
         let fb = shell.core.fb
         let bytes = if fb.text.is_empty() { scene.slab.v.decl.bytes.view_of() } else { fb.text.view_of() }
-        if !render(mut frame, fb, bytes, scale, app.g.text) { return 3 }
+        if !panels.render(mut frame, fb, bytes, scale, app.g.text) { return 3 }
         let backend = win.present(frame)
         if check {
             if frame.quads().is_empty() || frame.glyphs().is_empty() || frame.strokes().is_empty() { return 3 }
