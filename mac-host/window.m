@@ -4,7 +4,7 @@
 #include "bridge.h"
 #define blood_ui_open shell_open
 #define blood_ui_capabilities shell_capabilities
-#include "shell/mac/shell_mac.m"
+#include "../window/host/shell/mac/shell_mac.m"
 #undef blood_ui_open
 #undef blood_ui_capabilities
 
