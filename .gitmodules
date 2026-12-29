@@ -7,3 +7,6 @@
 [submodule "renderer"]
 	path = renderer
 	url = https://github.com/QuillDev/nako-renderer.git
+[submodule "tls"]
+	path = tls
+	url = https://github.com/QuillDev/nako-tls.git
