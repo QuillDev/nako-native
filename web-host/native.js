@@ -7,6 +7,16 @@ async function load(path) {
   return response
 }
 
+// Text is measured once, so its fonts come first. One the page has already is left alone, and without any the system's own will do.
+function loadFonts() {
+  const had = new Set([...document.fonts].map(font => font.family.replace(/["']/g, '')))
+  const file = `url("${new URL('inter.woff2', import.meta.url)}")`
+  return Promise.allSettled([['Inter-Regular', '400'], ['Inter-Medium', '500'], ['Inter-SemiBold', '600']].map(async ([name, weight]) => {
+    if (had.has(name)) await document.fonts.load(`13px "${name}"`)
+    else document.fonts.add(await new FontFace(name, file, { weight }).load())
+  }))
+}
+
 // One canvas, one WebAssembly instance. The browser owns the event loop.
 export async function createWindow({
   canvas = document.querySelector('canvas'), typed = document.querySelector('textarea'),
@@ -15,7 +25,7 @@ export async function createWindow({
   if (!canvas || !typed) throw Error('The window needs a canvas and a textarea.')
   const [module] = await Promise.all([
     load(file).then(r => r.arrayBuffer()).then(bytes => WebAssembly.compile(bytes)),
-    ready,
+    Promise.resolve(ready).then(loadFonts),
   ])
   const input = new AbortController()
   let draw, wasm, step, frame = 0, timer = 0, stopped = false
