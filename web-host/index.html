@@ -14,6 +14,7 @@
 <p hidden></p>
 <script type="module">
   import { createWindow } from './native.js'
+  import { connect } from './messages.js'
   function onError(error) {
     console.error(error)
     document.querySelector('canvas').hidden = true
@@ -23,9 +24,20 @@
   let page
   try {
     page = await createWindow({ onError })
-    const id = page.wasm.native_open(innerWidth, innerHeight)
+    const { wasm } = page
+    const events = wasm.nako_event && wasm.nako_asks
+    const id = events ? wasm.native_open(innerWidth, innerHeight, Number(matchMedia('(prefers-reduced-motion: reduce)').matches))
+      : wasm.native_open(innerWidth, innerHeight)
     if (!id) throw Error('The window could not open.')
-    page.run(() => page.wasm.native_turn(id, innerWidth, innerHeight))
+    if (events) {
+      const { serve } = connect(page, id, { keep: 'nako-blood-ui' })
+      page.run(() => {
+        const state = wasm.native_turn(id)
+        if (state) serve()
+        if (state === 2) page.wake()
+        return state
+      })
+    } else page.run(() => wasm.native_turn(id, innerWidth, innerHeight))
   } catch (error) { page?.stop(); onError(error) }
 </script>
 </html>

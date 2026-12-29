@@ -1,0 +1,10 @@
+/// Optional app messages and field focus for single-window browser apps.
+Package {
+    name: "nako.web"
+    caps: []
+    deps: [
+        Dep { name: "ui", allow_ffi: true }
+        Dep { name: "ui.app", allow_ffi: true }
+        Dep { name: "panels", allow_ffi: true }
+    ]
+}

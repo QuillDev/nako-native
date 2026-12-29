@@ -145,7 +145,7 @@ export function createHost(canvas, typed, draw, memory, addFiles, wake, flush, s
   listen(window, 'keyup', e => {
     if (!owns(e)) return
     const code = KEYS[e.key] ?? ([...e.key].length === 1 ? e.key.toLowerCase().codePointAt(0) : 0)
-    if (code) push(18, mods(e), code) // EV_KEY_UP
+    if (code) push(EV.keyUp, mods(e), code)
     push(EV.mods, mods(e))
   })
   // On-screen keyboards often send only beforeinput, with no useful keydown.

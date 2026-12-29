@@ -1,0 +1,12 @@
+/// A small app for the browser: a bill split between friends.
+Package {
+    name: "example"
+    ffi: Ffi { symbols: ["nako_*", "native_open", "native_turn"], common: Link { ld_flags: ["--allow-undefined"] } }
+    deps: [
+        Dep { name: "nako.native", allow_ffi: true }
+        Dep { name: "ui", allow_ffi: true }
+        Dep { name: "ui.app", allow_ffi: true }
+        Dep { name: "nako.ui", allow_ffi: true }
+        Dep { name: "nako.web", allow_ffi: true }
+    ]
+}
