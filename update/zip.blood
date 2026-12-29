@@ -1,0 +1,39 @@
+namespace nako.update
+
+priv fn number_at(zip: Vec<u8>, at: u64, wide: u64) -> u64 fails { Error } {
+    if at + wide > zip.len() { fail .Damaged }
+    let n: u64 = 0
+    for i in 0..wide { n += zip[at + i].to_u64() << (8 * i) }
+    n
+}
+
+/// The file called `name` in a zip archive, wherever it is in there.
+pub fn unzip_one(zip: Vec<u8>, name: str, most: u64) -> Vec<u8> fails { Error } {
+    if zip.len() < 22 { fail .Damaged }
+    let end = zip.len() - 22
+    let last = end - std.num.min(end, 65_535)
+    while number_at(zip, end, 4)? != 0x06054b50 { if end == last { fail .Damaged }; end -= 1 }
+    let many = number_at(zip, end + 10, 2)?
+    let at = number_at(zip, end + 16, 4)?
+    for _ in 0..many {
+        if number_at(zip, at, 4)? != 0x02014b50 { fail .Damaged }
+        let named = number_at(zip, at + 28, 2)?
+        let here = at
+        let _ = number_at(zip, at + 46 + named, 0)?
+        let path = std.text.from_utf8_lossy(zip.view_of()[at + 46..at + 46 + named])
+        at += 46 + named + number_at(zip, at + 30, 2)? + number_at(zip, at + 32, 2)?
+        if path != name && !path.ends_with("/$name") { continue }
+        let small = number_at(zip, here + 20, 4)?
+        let full = number_at(zip, here + 24, 4)?
+        let from = number_at(zip, here + 42, 4)?
+        if full > most || number_at(zip, from, 4)? != 0x04034b50 { fail .Damaged }
+        from += 30 + number_at(zip, from + 26, 2)? + number_at(zip, from + 28, 2)?
+        let _ = number_at(zip, from + small, 0)?
+        let packed = zip.view_of()[from..from + small]
+        let way = number_at(zip, here + 10, 2)?
+        let out: Vec<u8> = if way == 0 { packed.to_vec() } else if way == 8 { (try std.compress.deflate.inflate_raw(packed, full)).ok() ?? [] } else { [] }
+        if out.len() != full || std.hash.crc32(out).to_u64() != number_at(zip, here + 16, 4)? { fail .Damaged }
+        return out
+    }
+    fail .Missing
+}

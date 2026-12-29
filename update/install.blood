@@ -1,0 +1,62 @@
+namespace nako.update
+
+/// Removes prior staged files, including incomplete downloads. The app owns this prefix.
+pub fn tidy(folder: str, prefix: str) needs { std.sys.Fs } {
+    if prefix.is_empty() { return }
+    for e in (try std.sys.Fs.list(folder)).ok() ?? [] {
+        if e.name.starts_with(prefix) { std.sys.Fs.remove(std.path.join(folder, e.name)) ?? continue }
+    }
+}
+
+/// Stage a verified payload beside the program or in a private download directory.
+pub fn stage(folder: str, name: str, bytes: [u8]) -> str needs { std.sys.Fs } fails { Error } {
+    let to = std.path.join(folder, name)
+    try {
+        if std.os.target() is .MacOs {
+            let config = std.path.parent(folder) ?? "."
+            std.sys.Fs.make_dir_all(std.path.parent(config) ?? ".")?
+            if !std.sys.Fs.exists(config)? { std.sys.Fs.create_dir_mode(config, 0o700)? }
+            if !std.sys.Fs.exists(folder)? { std.sys.Fs.create_dir_mode(folder, 0o700)? }
+        } else { std.sys.Fs.make_dir_all(folder)? }
+        {
+            let fd = std.sys.Fs.open_mode_os(std.path.OsPath.from_str("$to.part"), .CreateNew, if std.os.target() is .MacOs { 0o600 } else { 0o755 })?
+            defer std.sys.Fs.close_quiet(move fd)
+            std.sys.Fs.write_all(fd, bytes)?
+            std.sys.Fs.sync(fd, .Stable)?
+        }
+        std.sys.Fs.rename("$to.part", to)?
+    } catch { std.sys.IoError { .. } => fail .Write }
+    to
+}
+
+priv fn run(command: std.sys.Command) -> bool needs { std.sys.Process } {
+    let _ = std.sys.Process.run(command) ?? return false
+    true
+}
+
+/// Unpack a verified tarball in a clean sibling folder. Restore the running app if the second rename fails.
+pub fn swap_archive(archive: str, member: str, app: str) needs { std.sys.Fs, std.sys.Process } fails { Error } {
+    let work = std.path.parent(archive) ?? fail .Swap
+    let unpack = std.sys.Command { args: ["-xzf", archive.clone(), "-C", work.clone()], ..std.sys.command("tar") }
+    if !run(unpack) { fail .Damaged }
+    let fresh = std.path.join(work, member)
+    let old = std.path.join(work, "old")
+    std.sys.Fs.rename(app, old) ?? fail .Swap
+    if (try std.sys.Fs.rename(fresh, app)).is_ok() { return }
+    std.sys.Fs.rename(old, app) ?? fail .Swap
+    fail .Swap
+}
+
+/// A running Windows image must be moved aside first. On Unix, rename replaces it atomically.
+pub fn replace_program(path: str, program: str) -> bool needs { nako.platform.Win, std.sys.Fs } {
+    if std.os.target() is .Windows { nako.platform.replace_program(path) } else { (try std.sys.Fs.rename(path, program)).is_ok() }
+}
+
+/// Call after the old window and single-instance lock are gone.
+pub fn restart_program(program: str) -> u8 needs { nako.platform.Win, std.sys.Env, std.sys.ProcSys } {
+    if std.os.target() is .Windows { return if nako.platform.restart() { 0 } else { 1 } }
+    std.sys.exec_replace(program, [program.clone()], std.sys.Env.snapshot()) ?? return 1
+    1
+}
+
+pub fn launch(command: std.sys.Command) -> u8 needs { std.sys.Process } { if run(command) { 0 } else { 1 } }

@@ -1,0 +1,34 @@
+namespace nako.update
+
+/// What git wrote, or nothing when it failed or isn't installed. It never stops to ask for a login.
+priv fn git(source: Git, folder: str, args: [str]) -> Option<Vec<u8>> needs { std.sys.Process } {
+    let all: Vec<str> = ["-c", "credential.interactive=never", "--git-dir=$folder"]
+    for a in args { all.push(a.clone()) }
+    let ran = (try std.sys.run_bytes(std.sys.Command { program: "git", args: all, cwd: "", stdout: .Capture, stderr: .Capture, timeout_ns: source.timeout_ns }, source.most)).ok()
+    if ran is .Some(out) && !out.timed_out && !out.truncated && out.status is .Code { code: 0 } { .Some(out.stdout.clone()) } else { .None }
+}
+
+/// A branch containing the version, a program and its detached minisign signature.
+pub struct Git {
+    pub repository: str, pub branch: str, pub version_file: str, pub program: str, pub key: str,
+    pub most: u64, pub timeout_ns: u64
+}
+
+pub struct Ready { pub version: str, pub path: str }
+
+pub fn from_git(source: Git, current: str, folder: str, path: str) -> Option<Ready> needs { std.sys.Process, std.sys.Fs } {
+    let branch = source.branch.clone()
+    let program = source.program.clone()
+    if !(std.sys.Fs.exists(folder) ?? false) {
+        std.sys.Fs.make_dir_all(folder) ?? return .None
+        let _ = git(source, folder, ["init", "-q", "--bare"])?
+    }
+    let _ = git(source, folder, ["fetch", "-q", "--depth", "1", source.repository.clone(), "+$branch:$branch"])?
+    let version = std.text.from_utf8_lossy(git(source, folder, ["show", "$branch:${source.version_file}"])?).trim()
+    if !newer_numbers(version, current) { return .None }
+    let bytes = git(source, folder, ["show", "$branch:$program"])?
+    let signature = std.text.from_utf8_lossy(git(source, folder, ["show", "$branch:$program.minisig"])?)
+    verify(bytes.view_of(), signature, source.key, version, .Program(program)) ?? return .None
+    std.sys.Fs.write_atomic(path, bytes.view_of()) ?? return .None
+    .Some(Ready { version, path: path.clone() })
+}

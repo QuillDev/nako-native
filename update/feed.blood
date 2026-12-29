@@ -1,0 +1,99 @@
+namespace nako.update
+
+@derive(Copy)
+pub enum Error {
+    Address, Offline, Http(u32), Redirects, InvalidList, Incomplete, Unsigned, WrongVersion, WrongFile,
+    Damaged, Missing, Write, Swap
+}
+
+/// Numeric lists have one strict three-part version for all platforms. Otherwise a platform can override it.
+pub struct Feed {
+    pub url: str, pub system: str, pub current: str, pub numeric: bool = false, pub loopback_only: bool = false,
+    pub list_limit: u64 = 1_048_576, pub list_ms: u64 = 600_000, pub hops: u64 = 6
+}
+
+@derive(std.Json)
+priv struct Build { version: Option<str>, url: str = "", signature: str = "", size: Option<u64>, notes: Option<str> }
+
+pub struct Release { pub version: str, pub url: str, pub signature: str, pub size: Option<u64>, pub notes: str }
+
+@derive(std.Json)
+priv struct List { version: str, notes: Option<str>, platforms: Map<str, Build> = Map.new() }
+
+priv fn numeric(text: str) -> bool {
+    let parts = text.split(".")
+    for p in parts { if p.len() > 9 || number_of(p) is .None { return false } }
+    parts.len() == 3
+}
+
+pub fn select(feed: Feed, json: str, expected: str = "") -> Option<Release> fails { Error } {
+    let list = std.json.decode<List>(json) ?? fail .InvalidList
+    let .Some(build) = list.platforms.lookup(feed.system) else { return .None }
+    if build.url.is_empty() || build.signature.is_empty() { return .None }
+    if feed.numeric && (!numeric(list.version) || !numeric(feed.current)) { return .None }
+    let version = if feed.numeric { list.version.clone() } else { (build.version ?? list.version).trim() }
+    if !is_newer(version, feed.current) || is_newer(expected, version) { return .None }
+    let notes = build.notes ?? list.notes ?? ""
+    .Some(Release { version, notes, url: build.url.clone(), signature: build.signature.clone(), size: build.size })
+}
+
+/// Public downloads carry no credentials. Check every hop, including redirects off the original host.
+priv fn fetch(url: str, most: u64, ms: u64, feed: Feed) -> Vec<u8>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, http.Tls, http.HostLookup } fails { Error }
+{
+    let at = url.clone()
+    for _ in 0..feed.hops {
+        let parsed = std.url.parse(at) ?? fail .Address
+        let local = parsed.host == "localhost" || parsed.host == "127.0.0.1" || parsed.host == "[::1]"
+        if (!local && feed.loopback_only) || !(parsed.scheme == "https" || (local && parsed.scheme == "http")) { fail .Address }
+        let ask = http.ClientRequest.get(at).with_max_response_bytes(most).with_timeout(http.ClientTimeout { headers_ms: 30_000, total_ms: ms, idle_ms: 30_000 })
+        let stream = nako_tls.open(ask, http.StreamConfig { allow_http: local, allow_private_ips: true, max_body_bytes: .Some(most) }) ?? fail .Offline
+        defer http.HttpStream.close(move stream)
+        if !stream.is_redirect() {
+            if !stream.is_ok() { fail .Http(stream.status().to_u32()) }
+            return stream.read_all_bytes() ?? fail .Offline
+        }
+        let to = stream.header("Location") ?? fail .Redirects
+        let next = if to.starts_with("https://") { to.clone() } else { (std.url.resolve(at, to) ?? fail .Redirects).href() }
+        if parsed.scheme == "https" && !next.starts_with("https://") { fail .Address }
+        at = next
+    }
+    fail .Redirects
+}
+
+pub fn latest(feed: Feed, expected: str = "") -> Option<Release>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, http.Tls, http.HostLookup } fails { Error }
+{
+    select(feed, std.text.from_utf8_lossy(fetch(feed.url, feed.list_limit, feed.list_ms, feed)?), expected)?
+}
+
+/// What the publisher puts in the signed comment. A versioned filename can carry the version itself.
+pub enum Note { File(str), Version, VersionAndFile(str), Program(str) }
+
+priv fn check_note(note: str, version: str, rule: Note) fails { Error } {
+    let fields = note.split("\t")
+    match rule {
+        .File(name) => if !fields.contains("file:$name") { fail .WrongFile },
+        .Version | .VersionAndFile(_) => {
+            if !fields.contains("version:$version") { fail .WrongVersion }
+            if rule is .VersionAndFile(name) && !fields.contains("file:$name") { fail .WrongFile }
+        },
+        .Program(name) => if note != "$name $version" { fail .WrongVersion },
+    }
+}
+
+pub fn verify(data: [u8], signature: str, key: str, version: str, rule: Note) fails { Error } {
+    let note = nako_tls.signed_note(data, signature, key) ?? fail .Unsigned
+    check_note(note, version, rule)?
+}
+
+/// Nothing in an archive is read until the bytes and the signed identity have both been checked.
+pub fn download(feed: Feed, build: Release, key: str, rule: Note, most: u64, ms: u64 = 600_000) -> Vec<u8>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, http.Tls, http.HostLookup } fails { Error }
+{
+    if !is_newer(build.version, feed.current) { fail .WrongVersion }
+    let bytes = fetch(build.url, most, ms, feed)?
+    if build.size is .Some(size) && size != bytes.len() { fail .Incomplete }
+    verify(bytes.view_of(), build.signature, key, build.version, rule)?
+    bytes
+}
