@@ -17,13 +17,13 @@ cc=("$bin/clang" "--target=aarch64-linux-android$api" -O2 -fPIC -fvisibility=hid
 
 obj=$(mktemp -d)
 trap 'rm -rf "$obj"' EXIT
-kit=(-std=gnu23 -Wno-sign-compare -Wno-unused-function -Iinc -I../ui/kit/ui -I../ui/kit/ui/linux -I../ui/kit/ui/mac -I"$deps/include" -I"$deps/include/freetype2" -I"$deps/include/harfbuzz")
-"${cc[@]}" "${kit[@]}" -c ../ui/kit/ui/linux/text_linux.c -o "$obj"/text.o
+kit=(-std=gnu23 -Wno-sign-compare -Wno-unused-function -Iinc -I../window/host/shell -I"$deps/include" -I"$deps/include/freetype2" -I"$deps/include/harfbuzz")
+"${cc[@]}" "${kit[@]}" -c ../window/host/shell/linux/text_linux.c -o "$obj"/text.o
 # Build the shared font cache on its own, keeping its two file-local hooks for Blood.
 "${cc[@]}" "${kit[@]}" -x c -Wno-pragma-once-outside-header \
   '-Dui_measure_note_face=__attribute__((used)) ui_measure_note_face' \
   '-Dui_measure_forget_text=__attribute__((used)) ui_measure_forget_text' \
-  -c ../ui/kit/ui/linux/measure_linux.h -o "$obj"/measure.o
+  -c ../window/host/shell/linux/measure_linux.h -o "$obj"/measure.o
 "$bin/llvm-objcopy" --globalize-symbol ui_measure_note_face --globalize-symbol ui_measure_forget_text "$obj"/measure.o
 # Zero-initialized storage for the activity and the window, shared by all native threads.
 printf '.comm nako_view_env,16,8\n.comm ui_android_state,256,8\n' | "$bin/clang" "--target=aarch64-linux-android$api" -x assembler -c - -o "$obj"/state.o

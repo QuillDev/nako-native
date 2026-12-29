@@ -19,16 +19,16 @@ cc=("$bin/clang" "--target=$target" -O2 -fPIC -fvisibility=hidden -Wall -Wextra)
 
 obj=$(mktemp -d)
 trap 'rm -rf "$obj"' EXIT
-kitcopy=$obj/kit; mkdir -p "$kitcopy"; cp -r ../../ui/kit/ui "$kitcopy/ui"
+cp -r ../../window/host/shell "$obj/"
 # The text code never passes WindowHost slices, the only thing this one check protects.
-sed -i '/WindowHost slice lengths require 64-bit size_t/d' "$kitcopy/ui/ui_host_abi_gen.h"
-kit=(-std=gnu23 -Wno-sign-compare -Wno-unused-function -I../inc -I$kitcopy/ui -I$kitcopy/ui/linux -I$kitcopy/ui/mac -I"$deps/include" -I"$deps/include/freetype2" -I"$deps/include/harfbuzz")
-"${cc[@]}" "${kit[@]}" -c $kitcopy/ui/linux/text_linux.c -o "$obj"/text.o
+sed -i '/WindowHost slice lengths require 64-bit size_t/d' "$obj/shell/ui_host_abi_gen.h"
+kit=(-std=gnu23 -Wno-sign-compare -Wno-unused-function -I../inc -I"$obj/shell" -I"$deps/include" -I"$deps/include/freetype2" -I"$deps/include/harfbuzz")
+"${cc[@]}" "${kit[@]}" -c "$obj/shell/linux/text_linux.c" -o "$obj"/text.o
 # Build the shared font cache on its own, keeping its two file-local hooks for Blood.
 "${cc[@]}" "${kit[@]}" -x c -Wno-pragma-once-outside-header \
   '-Dui_measure_note_face=__attribute__((used)) ui_measure_note_face' \
   '-Dui_measure_forget_text=__attribute__((used)) ui_measure_forget_text' \
-  -c $kitcopy/ui/linux/measure_linux.h -o "$obj"/measure.o
+  -c "$obj/shell/linux/measure_linux.h" -o "$obj"/measure.o
 "$bin/llvm-objcopy" --globalize-symbol ui_measure_note_face --globalize-symbol ui_measure_forget_text "$obj"/measure.o
 # Zero-initialized storage for the activity and the window, shared by all native threads.
 printf '.comm nako_view_env,16,8\n.comm ui_android_state,256,8\n' | "$bin/clang" "--target=armv7a-linux-androideabi$api" -x assembler -c - -o "$obj"/state.o

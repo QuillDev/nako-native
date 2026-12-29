@@ -1,4 +1,4 @@
-/// The native half of `ui` for Windows.
+/// Native window shells and the shared frame interface.
 Package {
     name: "host"
     version: "0.1.0"
@@ -12,7 +12,7 @@ Package {
     ]
     ffi: Ffi {
         symbols: [
-            "blood_ui_*", "@indirect", "calloc", "free", "memcpy", "memcmp", "LoadLibraryExA", "GetProcAddress"
+            "blood_ui_*", "blood_linux_*", "@indirect", "calloc", "free", "memcpy", "memcmp", "LoadLibraryExA", "GetProcAddress"
             "RegisterClassExW", "CreateWindowExW", "DestroyWindow", "DefWindowProcW", "FindWindowExW", "GetWindowThreadProcessId", "SetWindowLongPtrW", "GetWindowLongPtrW"
             "ShowWindowAsync", "SetForegroundWindow", "LoadIconW", "GetSystemMetricsForDpi", "SystemParametersInfoW"
             "DragAcceptFiles", "DragQueryFileW", "DragQueryPoint", "DragFinish"
@@ -25,6 +25,25 @@ Package {
             "GetModuleHandleW", "GetCurrentThreadId", "CreateEventW", "SetEvent", "ResetEvent", "WaitForSingleObject", "CloseHandle"
             "AcquireSRWLockExclusive", "ReleaseSRWLockExclusive", "QueryPerformance*", "GetCommandLineW", "AddAtomA", "FindAtomA", "AddAtomW", "FindAtomW", "DeleteAtom", "SysAllocString", "SysFreeString", "SafeArray*", "DwmGetWindowAttribute", "ClientToScreen", "ScreenToClient", "CreateFileW", "WriteFile", "GetLastError", "SetLastError", "CoInitializeEx", "CoUninitialize"
         ]
+        // Optional Linux desktop libraries emitted via ELF `.deplibs` (`UI_LINUX_DEP_LIB`) only
+        // when their headers exist via `__has_include`. `optional=<lib>` allowlists `.deplibs`
+        // entries without forcing `-l<lib>` on headless builds where the headers/libs are absent.
+        linux: Link {
+            c_sources: ["shell/linux/shell_linux.c", "shell/linux/native_linux.c", "shell/linux/text_linux.c", "shell/linux/a11y_linux.c", "shell/linux/protocols_linux.c"]
+            include_dirs: ["shell"]
+            c_flags: ["-std=c23", "-I/usr/include/freetype2", "-I/usr/include/harfbuzz", "-I/usr/local/include"]
+            libs: [
+                "optional=wayland-client",
+                "optional=xkbcommon",
+                "optional=xcb",
+                "optional=xcb-randr",
+                "optional=harfbuzz",
+                "optional=fontconfig",
+                "optional=freetype",
+                "optional=dbus-1",
+            ]
+            ld_flags: ["-L/usr/local/lib", "-Wl,-rpath,/usr/local/lib"]
+        }
         windows: Link { libs: ["shell32", "user32", "kernel32", "gdi32", "dwmapi", "shcore", "imm32", "ole32", "oleaut32"] }
     }
 }
