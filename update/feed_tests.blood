@@ -1,0 +1,27 @@
+namespace nako.update
+
+priv const LIST: str = "{\"version\":\"0.10.0\",\"platforms\":{\"linux\":{\"url\":\"https://a.test/n.tar.gz\",\"signature\":\"s\"},\"windows\":{\"url\":\"https://a.test/n.exe\"}}}"
+
+test "only a newer, signed entry for this system is offered" {
+    let f = Feed { url: "", system: "linux", current: "0.9.9", numeric: true }
+    assert select(f, LIST)? is .Some(r) && r.version == "0.10.0" && r.url == "https://a.test/n.tar.gz"
+    for now in ["0.10.0", "0.10.1", "1.0.0"] { assert select(Feed { current: now.clone(), ..f.clone() }, LIST)? is .None }
+    assert select(Feed { system: "other", ..f.clone() }, LIST)? is .None
+    assert select(Feed { system: "windows", ..f.clone() }, LIST)? is .None
+    assert (try select(f, "not json")) is .Err(.InvalidList)
+}
+
+test "a platform build must also reach the requested prerelease" {
+    let f = Feed { url: "", system: "linux", current: "0.10.0-rc.9" }
+    let json = LIST.replace("\"signature\"", "\"version\":\"0.10.0-rc.10\",\"signature\"")
+    assert select(f, json, "0.10.0-rc.10")? is .Some(r) && r.version == "0.10.0-rc.10"
+    assert select(f, json, "0.10.0")? is .None
+}
+
+test "a signed name cannot stand in for another file or version" {
+    let note = "timestamp:1\tfile:client_0.10.0.tar.gz"
+    assert (try check_note(note, "0.10.0", .File("client_0.10.0.tar.gz"))).is_ok()
+    assert (try check_note(note, "0.9.0", .File("client_0.9.0.tar.gz"))) is .Err(.WrongFile)
+    assert (try check_note(note, "0.10.0", .VersionAndFile("client_0.10.0.tar.gz"))) is .Err(.WrongVersion)
+    assert (try check_note("$note\tversion:0.10.0", "0.10.0", .VersionAndFile("other.zip"))) is .Err(.WrongFile)
+}

@@ -13,6 +13,8 @@ Nako Native pins four independent building blocks into one ready-to-use workspac
 
 `window/` owns the desktop and Android windows, input, event loops and the adapters that connect them to a drawing surface. The renderer never creates a window. For lower-level examples, see the Windows counter and gallery and the Android touch app in `examples/`.
 
+`nako.update` (`update/`) reads signed builds from a JSON release list or Git branch. Supply the release address, platform, key, expected signed name and install paths. Apps choose when to check, what to show and when to restart. Include `platform`, `tls` and `update` in the workspace.
+
 For TLS 1.3, provide `http.tls.Live` around calls and copy `grants` from [workspace.blood](workspace.blood). Run `python3 tls/tls_check/check.py` for the loopback checks.
 
 On top of those, `nako.native` gives your app one clean API for Linux, macOS, Windows, Android, and browsers (WebAssembly).

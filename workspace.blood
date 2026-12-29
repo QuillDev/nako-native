@@ -1,7 +1,7 @@
 /// Window hosts and device services, plus the two desktop examples.
 Workspace {
     members: [
-        "native", "desktop", "platform", "tls", "linux-host", "mac-host", "android-host", "android-view", "ui/kit/*", "ui/ui",
+        "native", "desktop", "platform", "tls", "update", "linux-host", "mac-host", "android-host", "android-view", "ui/kit/*", "ui/ui",
         "ui/gallery", "gallery-desktop", "gallery-native", "gallery-wasm",
         "window/host", "window/desktop", "window/input", "window/panels", "window/appkit",
         "window/android", "window/android_input", "window/android_vulkan",

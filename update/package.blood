@@ -1,0 +1,9 @@
+/// Signed updates without a window or event loop.
+Package {
+    name: "nako.update"
+    deps: [
+        Dep { name: "nako.platform", allow_ffi: true }
+        Dep { name: "nako_tls", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler], allow_ffi: true }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+}
