@@ -63,7 +63,7 @@ export async function createWindow({
   draw = await openRenderer(canvas, { redraw: () => host.redraw(), lost: fail, transparent, artwork: artwork && { ...artwork, wasm: () => wasm } })
   if (stopped) throw Error('The graphics stopped during startup.')
   const host = createHost(canvas, typed, draw, () => wasm.memory, addFiles, wake, flush, input.signal)
-  const env = { ...host.imports, ...draw.artwork?.imports, ...imports }
+  const env = { ...host.imports, ...draw.artwork?.imports, ...(typeof imports === 'function' ? imports(module) : imports) }
   // The kit also imports optional desktop operations. Never stub a missing app import.
   for (const { name } of WebAssembly.Module.imports(module)) {
     if (name.startsWith('blood_ui_')) env[name] ??= () => 0n
@@ -73,7 +73,7 @@ export async function createWindow({
     wasm.__wasm_call_ctors()
   } catch (error) { stop(); throw error }
   return {
-    wasm, artwork: draw.artwork, held: host.held, clearImages: host.clearImages, wake, stop,
+    wasm, canvas, signal: input.signal, artwork: draw.artwork, held: host.held, clearImages: host.clearImages, wake, stop,
     run(next) {
       step = next
       document.addEventListener('visibilitychange', wake, { signal: input.signal })

@@ -1,0 +1,21 @@
+namespace nako.web
+
+pub const KEY: u32 = 1
+pub const WHEEL: u32 = 2
+pub const DOWN: u32 = 3
+pub const MOVE: u32 = 4
+pub const UP: u32 = 5
+pub const COPY: u32 = 6
+pub const REPLY: u32 = 8
+pub const ADDRESS: u32 = 9
+pub const SEED: u32 = 12
+pub const SIZE: u32 = 13
+pub const LEAVE: u32 = 15
+/// The theme picked last time, 1 for dark. Ask with "theme" to change and remember it.
+pub const THEME: u32 = 20
+/// What the app asked to "remember" last time, such as how wide a sidebar is.
+pub const REMEMBERED: u32 = 21
+/// Secondary contacts carry their pointer id in place of the modifiers.
+pub const TOUCH_DOWN: u32 = 47
+pub const TOUCH_MOVE: u32 = 48
+pub const TOUCH_UP: u32 = 49

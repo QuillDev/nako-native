@@ -1,10 +1,13 @@
-/// The desktop gallery, driven one turn at a time by the browser.
+/// The gallery in a browser.
 Package {
     name: "gallery.wasm"
-    ffi: Ffi { symbols: ["native_open", "native_turn"], common: Link { ld_flags: ["--allow-undefined"] } }
+    ffi: Ffi { symbols: ["nako_*", "native_open", "native_turn"], common: Link { ld_flags: ["--allow-undefined"] } }
     deps: [
-        Dep { name: "ui.app", allow_ffi: true }
         Dep { name: "nako.native", allow_ffi: true }
+        Dep { name: "ui", allow_ffi: true }
+        Dep { name: "ui.app", allow_ffi: true }
+        Dep { name: "nako.ui", allow_ffi: true }
+        Dep { name: "nako.web", allow_ffi: true }
         Dep { name: "gallery", allow_ffi: true }
     ]
 }

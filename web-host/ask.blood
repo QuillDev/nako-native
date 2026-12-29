@@ -1,0 +1,29 @@
+namespace nako.web
+
+@derive(std.Json)
+pub struct Ask { pub kind: str, pub tag: str = "", pub method: str = "", pub at: str = "", pub body: str = "" }
+
+/// An app asks for the byte count first. Only consume the messages once they fit.
+pub fn read(mut asks: Vec<Ask>, mut out: [u8]) -> u32 {
+    if asks.is_empty() { return 0 }
+    let data = std.json.encode(asks)
+    if out.len() >= data.len() {
+        for i in 0..data.len() { out[i] = data.byte(i) }
+        asks.clear()
+    }
+    data.len().to_u32()
+}
+
+/// Keep the app's draft in step with the field that actually receives the keys.
+pub fn field<Msg: std.Storable>(mut runner: ui.app.Runner<ui.app.Main, Msg>, blur: bool = false, previous: Option<str> = .None) -> str {
+    let .Some(ix) = runner.find_slot(ui.app.MAIN) else { return "" }
+    let .Some(slot) = runner.take_slot(ix) else { return "" }
+    defer runner.restore_slot(ix, move slot)
+    if blur && slot.session.scene.eph.focus_to(ui.Id.none()) { slot.session.invalidate() }
+    let id = slot.session.scene.focused()
+    let label = panels.field(slot.session.scene, id)
+    if previous is .Some(old) && old != label && !label.is_empty() && slot.session.scene.a11y.node(id) is .Some(sem) {
+        if slot.session.scene.eph.select(id, 0, sem.value_len) { slot.session.invalidate() }
+    }
+    label
+}

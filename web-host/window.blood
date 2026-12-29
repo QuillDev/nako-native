@@ -1,0 +1,13 @@
+namespace nako.web
+
+/// One browser turn. The runner owns layout, editing, accessibility and presentation.
+pub fn turn<A: ui.App<Msg> + std.Storable, Msg: std.Clone + std.Storable>(
+    mut runner: ui.app.Runner<ui.app.Main, Msg>, mut app: A, title: str, w: f32, h: f32, reduced: bool,
+) -> bool needs { ui.WindowHost } {
+    let spec = ui.app.WindowSpec.standard(w, h)
+    if reduced { spec.motion = .Reduced }
+    runner.next(mut app,
+        { _, mut sh => sh.window_with(ui.app.MAIN, title, spec) },
+        { _, state, mut v => ui.App.draw(state, mut v) },
+        { _, mut state, move msg, mut cmds => ui.App.on(mut state, msg, mut cmds) })
+}

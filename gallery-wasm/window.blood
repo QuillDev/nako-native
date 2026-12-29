@@ -1,45 +1,64 @@
 namespace gallery.wasm
 
-priv struct Page { runner: ui.app.Runner<ui.app.Main, gallery.Msg>, state: gallery.Gallery, images: nako.native.Images = nako.native.Images {} }
+priv struct Page {
+    runner: ui.app.Runner<ui.app.Main, gallery.Msg>
+    app: App
+    reduced: bool
+    label: str = ""
+    images: nako.native.Images = nako.native.Images {}
+}
 
 @export("native_open")
-pub fn open(w: f32, h: f32) -> u64 {
+pub fn open(w: f32, h: f32, reduced: u32) -> u64 {
     provide { nako.native.Window } {
-        let g = gallery.Gallery { text: nako.native.text_sizes() }
-        g.window.w = w
-        g.window.h = h
-        g.compose()
-        std.hot.box_new(Page { runner: ui.app.Runner.open<ui.app.Main, gallery.Msg>(), state: move g })
+        let app = App { text: nako.native.text_sizes() }
+        app.g.window = nako.ui.spot(0.0, 0.0, w, h)
+        std.hot.box_new(Page { runner: ui.app.Runner.open<ui.app.Main, gallery.Msg>(), app: move app, reduced: reduced != 0 })
     }
 }
 
+@export("nako_event")
+pub fn event(at: u64, kind: u32, mods: u32, a: f32, b: f32, c: f32, d: f32, data: [u8]) -> u32 {
+    std.hot.with_box_mut<Page, u32>(at) { mut page =>
+        page.app.event(kind, mods, a, b, c, d, std.text.from_utf8_slice(data) ?? "")
+    }
+}
+
+@export("nako_asks")
+pub fn asks(at: u64, mut out: [u8]) -> u32 {
+    let page = std.hot.box_take<Page>(at)
+    let count = nako.web.read(mut page.app.asks, mut out)
+    std.hot.box_put(at, move page)
+    count
+}
+
 @export("native_turn")
-pub fn turn(id: u64, w: f32, h: f32) -> u32 {
+pub fn turn(at: u64) -> u32 {
     provide { nako.native.Window } {
-        let on = std.hot.with_box_mut<Page, u32>(id) { mut page =>
-            if page.state.window.w != w || page.state.window.h != h {
-                page.state.window.w = w
-                page.state.window.h = h
-                page.state.compose()
-                page.runner.invalidate_all()
-            }
-            let running = page.runner.next(mut page.state,
-                { g, mut sh => sh.window(ui.app.MAIN, "Gallery", g.window.w, g.window.h) },
-                { _, g, mut v => g.draw(mut v) },
-                { _, mut g, move msg, mut _cmds => g.on(msg) })
-            if !running { page.runner.close(); return 0 }
-            if page.runner.find_slot(ui.app.MAIN) is .Some(slot) && move page.runner.take_slot(slot) is .Some(lw) {
-                defer page.runner.restore_slot(slot, move lw)
-                if page.state.photo is .None && move sample() is .Some(pic) {
-                    page.state.photo = .Some(page.images.upload(mut lw.sh, move pic))
-                    lw.session.scene.invalidate()
-                }
-                page.images.step(mut lw.sh, mut lw.session.scene)
-            }
-            1
+        let page = std.hot.box_take<Page>(at)
+        if page.app.g.side.tick(ui.WindowHost.now_ns(), page.reduced) { page.app.is_dirty = true }
+        if page.app.is_dirty {
+            page.app.compose()
+            page.runner.invalidate_all()
         }
-        if on == 0 { let _ = std.hot.try_box_drop<Page>(id) }
-        on
+        let size = page.app.g.window
+        if !nako.web.turn(mut page.runner, mut page.app, "Gallery", size.w, size.h, page.reduced) {
+            page.runner.close()
+            return 0
+        }
+        let label = nako.web.field(mut page.runner, false, .Some(page.label.clone()))
+        if label != page.label { page.app.focused(label); page.label = label }
+        if page.runner.find_slot(ui.app.MAIN) is .Some(slot) && move page.runner.take_slot(slot) is .Some(lw) {
+            defer page.runner.restore_slot(slot, move lw)
+            if page.app.g.photo is .None && move sample() is .Some(pic) {
+                page.app.g.photo = .Some(page.images.upload(mut lw.sh, move pic))
+                lw.session.scene.invalidate()
+            }
+            page.images.step(mut lw.sh, mut lw.session.scene)
+        }
+        let more = page.app.is_dirty || page.app.g.side.is_sliding()
+        std.hot.box_put(at, move page)
+        if more { 2 } else { 1 }
     }
 }
 

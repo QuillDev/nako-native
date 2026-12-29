@@ -1,4 +1,4 @@
-/// Inter masks for single-line labels, from Nako UI's web/page/inter.woff2.
+/// Inter masks for single-line labels, from web-host/inter.woff2.
 /// Each size has four faces, each face ASCII 32..126 followed by × and … .
 /// Row zero holds advances in 1/192 em. The layout and the pen use the same widths.
 namespace panels

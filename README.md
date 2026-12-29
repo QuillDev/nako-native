@@ -39,9 +39,12 @@ blood build gallery.desktop.main -o build/gallery-desktop
 Or build and serve the WebAssembly gallery in a browser:
 
 ```sh
-scripts/build-wasm.sh gallery-wasm build/web
+scripts/build-wasm.sh gallery-wasm build/web/gallery
+scripts/build-wasm.sh examples/bill build/web/example
 python3 -m http.server --bind 127.0.0.1 --directory build/web 8000
 ```
+
+Open `/gallery/` or `/example/`. The two directories are standalone sites. Both use the optional `nako.web` package (`web-host/`, with `window/panels` in the workspace) for app gestures, shortcuts, field focus and saving preferences. Ordinary windows need only `native_open` and `native_turn`. Check the browser input and accessibility layout with `bun scripts/abi_check.js`.
 
 To use Nako Native in your own app, add this repository as a submodule, include its workspace members from [workspace.blood](workspace.blood), and depend on `nako.native` (with `allow_ffi: true`) alongside `nako.ui`. See [gallery-desktop/package.blood](gallery-desktop/package.blood) for a working example.
 
