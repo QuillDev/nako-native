@@ -11,8 +11,10 @@ Package {
             "DefWindowProcW", "PeekMessageW", "TranslateMessage", "GetKeyState", "DispatchMessageW", "MsgWaitForMultipleObjectsEx", "PostQuitMessage"
             "ValidateRect", "GetDC", "ReleaseDC", "SetDIBitsToDevice", "ScreenToClient", "TrackMouseEvent", "SetCapture", "GetCapture", "ReleaseCapture"
             "ClientToScreen", "GetCursorPos", "SetCursorPos", "ShowCursor"
+            "LoadIconW", "SystemParametersInfoW", "MonitorFromPoint", "GetWindowRect", "AllowSetForegroundWindow"
+            "CreateCompatibleDC", "DeleteDC", "CreateDIBSection", "SelectObject", "DeleteObject", "GdiFlush", "UpdateLayeredWindow", "DwmFlush"
             "malloc", "memcpy", "free"
         ]
-        windows: Link { libs: ["kernel32", "user32", "gdi32"] }
+        windows: Link { libs: ["kernel32", "user32", "gdi32", "dwmapi"] }
     }
 }

@@ -19,6 +19,8 @@ For TLS 1.3, provide `http.tls.Live` around calls and copy `grants` from [worksp
 
 On top of those, `nako.native` gives your app one clean API for Linux, macOS, Windows, Android, and browsers (WebAssembly).
 
+On Windows, `win32.Floating` presents premultiplied RGBA frames in a transparent always-on-top window. Use `desktop_scale` before opening, `track` for clicks and drags, `present` for each frame and `Floating.close` on the opening thread.
+
 ## Setup
 
 Requires Blood 0.0.24.
