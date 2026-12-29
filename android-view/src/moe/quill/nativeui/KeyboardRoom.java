@@ -9,13 +9,14 @@ import android.view.WindowInsetsAnimation;
 import java.util.List;
 
 /**
- * Keeps a view clear of the system bars and the notch, and says how much of it the keyboard covers.
+ * Keeps a view clear of the status bar and the notch, and says how much of its bottom the gesture bar and the keyboard cover.
+ * The view runs behind the gesture bar, so a sheet can reach the edge of the screen.
  * Padding it for the keyboard too would resize the window inside, and Android stretches the last frame until the next one is drawn.
  * For an edge-to-edge activity with `adjustResize`.
  */
 public final class KeyboardRoom {
-    /** Takes the covered height in points, on each frame while the keyboard slides. */
-    public interface Covered { void points(float height); }
+    /** Takes both in points, on each frame while the keyboard slides. `keyboard` is what it covers above `bar`. */
+    public interface Covered { void points(float keyboard, float bar); }
 
     private final View root;
     private final Covered covered;
@@ -36,19 +37,25 @@ public final class KeyboardRoom {
     private WindowInsets apply(WindowInsets all) {
         if (Build.VERSION.SDK_INT >= 30) {
             Insets edge = bars(all);
-            root.setPadding(edge.left, edge.top, edge.right, edge.bottom);
+            root.setPadding(edge.left, edge.top, edge.right, 0);
             if (!sliding) tell(all);
             return WindowInsets.CONSUMED;
         }
         int foot = all.getStableInsetBottom();
-        root.setPadding(all.getSystemWindowInsetLeft(), all.getSystemWindowInsetTop(), all.getSystemWindowInsetRight(), foot);
-        say(all.getSystemWindowInsetBottom() - foot);
+        root.setPadding(all.getSystemWindowInsetLeft(), all.getSystemWindowInsetTop(), all.getSystemWindowInsetRight(), 0);
+        say(all.getSystemWindowInsetBottom() - foot, foot);
         return all.consumeSystemWindowInsets();
     }
 
     private static Insets bars(WindowInsets all) { return all.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout()); }
-    private void tell(WindowInsets all) { say(all.getInsets(WindowInsets.Type.ime()).bottom - bars(all).bottom); }
-    private void say(int pixels) { covered.points(Math.max(0, pixels) / root.getResources().getDisplayMetrics().density); }
+    private void tell(WindowInsets all) {
+        int bar = bars(all).bottom;
+        say(all.getInsets(WindowInsets.Type.ime()).bottom - bar, bar);
+    }
+    private void say(int keyboard, int bar) {
+        float scale = root.getResources().getDisplayMetrics().density;
+        covered.points(Math.max(0, keyboard) / scale, bar / scale);
+    }
 
     /** Apart, since Android 10 has no such callback. */
     private static final class Slide extends WindowInsetsAnimation.Callback {

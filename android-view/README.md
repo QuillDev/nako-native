@@ -32,7 +32,8 @@ can be active per process. Its app thread survives Activity recreation.
    `true` draws over the app's other surfaces, such as a video, which show
    wherever the kit leaves the window uncovered. Keep it the same for every
    view in one process.
-5. For an edge-to-edge activity, call `KeyboardRoom.follow(root, points -> ...)`
-   on the view's parent and tell the app the height, instead of padding for the
-   keyboard. The window then keeps its size, so nothing stretches while the
-   keyboard slides. Pass the height to `Paper.phone_modal`.
+5. For an edge-to-edge activity, call `KeyboardRoom.follow(root, (keyboard, bar) -> ...)`
+   on the view's parent and tell the app both heights, instead of padding for
+   them. The window then keeps its size, so nothing stretches while the keyboard
+   slides, and it runs behind the gesture bar. Lay pages out in the window
+   without `bar`, and pass that, `keyboard` and `bar` to `Paper.phone_modal`.
