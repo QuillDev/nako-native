@@ -5,12 +5,12 @@ Package {
     deps: [Dep { name: "ui", allow_ffi: true }, Dep { name: "nako.ui", allow_ffi: true }]
     ffi: Ffi {
         symbols: [
-            "calloc", "free", "memcpy", "RegGetValueW", "__acrt_iob_func", "fwrite"
+            "calloc", "free", "memcpy", "__acrt_iob_func", "fwrite"
             "MessageBoxW", "CoInitializeEx", "CoUninitialize", "GetForegroundWindow", "GetWindowThreadProcessId", "GetCurrentProcessId"
             "GetOpenFileNameW", "CommDlgExtendedError", "OpenClipboard", "CloseClipboard", "Sleep", "RegisterClipboardFormatW"
             "GetClipboardData", "GlobalSize", "GlobalLock", "GlobalUnlock", "DragQueryFileW", "GetObjectW"
             "GetDC", "ReleaseDC", "GetDIBits"
         ]
-        windows: Link { libs: ["advapi32", "comdlg32", "gdi32", "ole32", "shell32", "user32"] }
+        windows: Link { libs: ["comdlg32", "gdi32", "ole32", "shell32", "user32"] }
     }
 }

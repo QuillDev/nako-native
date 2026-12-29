@@ -15,11 +15,3 @@ pub fn alert(title: str, text: str) needs { Dialogs } {
         let _ = Dialogs.message(0, wide(text), wide(title), 0x10010)
     }
 }
-
-pub fn light() -> bool needs { Dialogs } {
-    if !(std.os.target() is .Windows) { return false }
-    let value: [u32; 1] = [1]
-    let size: [u32; 1] = [4]
-    let path = wide("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize")
-    Dialogs.setting(0xffffffff80000001, path, wide("AppsUseLightTheme"), 16, 0, mut value, mut size) != 0 || value[0] != 0
-}

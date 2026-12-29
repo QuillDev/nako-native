@@ -4,15 +4,16 @@ Build native desktop, mobile, and WebAssembly apps in [Blood](https://github.com
 
 ## What's inside
 
-Nako Native pins three independent building blocks into one ready-to-use workspace:
+Nako Native pins four independent building blocks into one ready-to-use workspace:
 
 - **[Nako UI](https://github.com/QuillDev/nako-ui)** (`ui/`): shared controls, themes, and component gallery.
 - **[Nako Platform](https://github.com/QuillDev/nako-platform)** (`platform/`): files, audio, media playback, processes, and system tray services.
+- **[Nako TLS](https://github.com/QuillDev/nako-tls)** (`tls/`): optional HTTPS, secure WebSockets and minisign verification.
 - **[Nako Renderer](https://github.com/QuillDev/nako-renderer)** (`renderer/`): GPU and CPU backends across Vulkan, Metal, WebGPU, Canvas 2D, and WebGL 2.
 
 `window/` owns the desktop and Android windows, input, event loops and the adapters that connect them to a drawing surface. The renderer never creates a window. For lower-level examples, see the Windows counter and gallery and the Android touch app in `examples/`.
 
-`tls/` is an optional client for https and secure WebSockets. It uses Blood's own TLS, which speaks TLS 1.3 only: provide `http.tls.Live` around calls. An app that adds it also copies `grants` from [workspace.blood](workspace.blood). `python3 tls_check/check.py` tests it on this machine only.
+For TLS 1.3, provide `http.tls.Live` around calls and copy `grants` from [workspace.blood](workspace.blood). Run `python3 tls/tls_check/check.py` for the loopback checks.
 
 On top of those, `nako.native` gives your app one clean API for Linux, macOS, Windows, Android, and browsers (WebAssembly).
 
