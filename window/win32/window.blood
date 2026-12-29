@@ -13,7 +13,7 @@ pub struct Unavailable {}
 priv const STYLE: u32 = 0x00cf_0000
 const USER_DATA: i32 = -21
 
-priv fn valid_size(w: u32, h: u32) -> bool { w > 0 && h > 0 && w <= 16_384 && h <= 16_384 }
+fn valid_size(w: u32, h: u32) -> bool { w > 0 && h > 0 && w <= 16_384 && h <= 16_384 }
 
 priv fn wide(text: str) -> Vec<u16> {
     let units = std.utf16.utf8_to_utf16(text)
@@ -26,18 +26,28 @@ priv fn wide(text: str) -> Vec<u16> {
 pub fn Window.open(title: str, width: u32, height: u32) -> Window needs { Win } fails { Unavailable } {
     if !valid_size(width, height) { fail Unavailable {} }
     let _ = Win.follow_dpi(-4)
+    let rect = Rect { right: width.to_i32(), bottom: height.to_i32() }
+    if Win.outer(mut rect, STYLE, 0, 0, Win.dpi()) == 0 { fail Unavailable {} }
+    let win = create_window("BloodWin32Window", title, 0, STYLE, -2_147_483_648, -2_147_483_648, rect.right - rect.left, rect.bottom - rect.top)?
+    let handle = win.handle
+    let _ = Win.show(handle, 5)
+    // Finish the initial paint before a caller creates a Vulkan surface on Resize.
+    let _ = Win.update(handle)
+    service_sent(handle)
+    move win
+}
+
+fn create_window(class_name: str, title: str, extra: u32, style: u32, x: i32, y: i32, w: i32, h: i32) -> Window needs { Win } fails { Unavailable } {
     let instance = Win.program(0)
-    let name = wide("BloodWin32Window")
+    let name = wide(class_name)
     let class = Win.malloc(name.len() * 2)
     if class == 0 { fail Unavailable {} }
     defer Win.free(class)
     let _ = Win.copy(class, name, name.len() * 2)
-    let atom = Win.register(Class { callback: Win.callback().raw(), instance, cursor: Win.cursor(0, 32_512), name: class })
+    let atom = Win.register(Class { style: if extra == 0 { 3 } else { 0 }, icon: if extra == 0 { 0 } else { Win.icon(instance, 1) }, callback: Win.callback().raw(), instance, cursor: Win.cursor(0, 32_512), name: class })
     if atom == 0 && Win.last_error() != 1410 { fail Unavailable {} }
-    let rect = Rect { right: width.to_i32(), bottom: height.to_i32() }
-    if Win.outer(mut rect, STYLE, 0, 0, Win.dpi()) == 0 { fail Unavailable {} }
-    let handle = Win.create(0, class, wide(if title.is_empty() { "Blood UI" } else { title }), STYLE,
-        -2_147_483_648, -2_147_483_648, rect.right - rect.left, rect.bottom - rect.top, 0, 0, instance, 0)
+    let handle = Win.create(extra, class, wide(if title.is_empty() { "Blood UI" } else { title }), style, x, y, w, h, 0, 0, instance, 0)
+    let rect = Rect {}
     if handle == 0 { fail Unavailable {} }
     errdefer { let _ = Win.destroy(handle) }
     if Win.client(handle, mut rect) == 0 { fail Unavailable {} }
@@ -46,10 +56,6 @@ pub fn Window.open(title: str, width: u32, height: u32) -> Window needs { Win } 
     let .Ok(queue) = std.hot.try_box_new<Queue>(move q) else { fail Unavailable {} }
     let _ = Win.set(handle, USER_DATA, queue)
     if Win.get(handle, USER_DATA) != queue { std.hot.box_drop<Queue>(queue); fail Unavailable {} }
-    let _ = Win.show(handle, 5)
-    // Finish the initial paint before a caller creates a Vulkan surface on Resize.
-    let _ = Win.update(handle)
-    service_sent(handle)
     Window { instance, handle, queue }
 }
 
