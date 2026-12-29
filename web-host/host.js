@@ -213,6 +213,7 @@ export function createHost(canvas, typed, draw, memory, addFiles, wake, flush, s
       blood_ui_ui_scale: () => 1, blood_ui_launch_prev_pid: () => 0, blood_ui_now_ns: now, blood_ui_open: () => 1n, blood_ui_adopt: h => h, blood_ui_set_visible: () => 1n,
       blood_ui_set_title: () => 1n, blood_ui_set_theme: () => 1n, blood_ui_set_logical_size() {}, blood_ui_wait() {},
       blood_ui_poll: poll, blood_ui_poll_live: poll,
+      blood_ui_set_cursor(h, kind) { canvas.style.cursor = ['', 'pointer', 'text', 'ew-resize', 'ns-resize'][kind] ?? ''; return 1n },
       blood_ui_toggle_fullscreen: () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); return 1n },
       blood_ui_window_state: () => document.fullscreenElement ? 2n : 0n,
       blood_ui_renderers: () => 0n, blood_ui_renderer: () => 0n, blood_ui_set_renderer: () => 1n,
