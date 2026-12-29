@@ -54,8 +54,8 @@ pub fn Window.detectable_repeat(win: Window, enabled: bool) -> bool needs { x11.
 }
 
 /// Retain tightly packed RGBA pixels in a zero-based image slot across device loss.
-pub fn Window.upload(mut win: Window, slot: u64, move picture: paint.Bitmap) -> bool {
-    win.renderer.upload(slot, move picture)
+pub fn Window.upload(mut win: Window, slot: u64, move picture: paint.Bitmap, fine: bool = false) -> bool {
+    win.renderer.upload(slot, move picture, fine)
 }
 
 pub fn Window.forget(mut win: Window, slot: u64) -> bool { win.renderer.forget(slot) }

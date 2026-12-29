@@ -1,0 +1,20 @@
+namespace panels
+
+/// The browser's name for a key, and the kit's.
+pub fn named(key: input.Key) -> (str, ui.KeyIn) {
+    match key {
+        .Tab => ("Tab", .Tab), .Enter => ("Enter", .Enter), .Escape => ("Escape", .Escape), .Space => (" ", .Space)
+        .Backspace => ("Backspace", .Backspace), .Delete => ("Delete", .Delete)
+        .Home => ("Home", .Home), .End => ("End", .End), .PageUp => ("PageUp", .PageUp), .PageDown => ("PageDown", .PageDown)
+        .Left => ("ArrowLeft", .Left), .Right => ("ArrowRight", .Right), .Up => ("ArrowUp", .Up), .Down => ("ArrowDown", .Down)
+        .Function(n) => ("F$n", .F { n: n.to_u8() })
+    }
+}
+
+/// The label of a field, or nothing when `id` isn't one.
+pub fn field<Msg>(scene: ui.Scene<Msg>, id: ui.Id) -> str {
+    let .Some(sem) = scene.a11y.node(id) else { return "" }
+    if !(sem.role is .TextField) { return "" }
+    let start = sem.label_at.to_u64()
+    std.text.from_utf8_slice(scene.a11y.curr.bytes.view_of()[start..start + sem.label_len.to_u64()]) ?? ""
+}

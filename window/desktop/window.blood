@@ -8,7 +8,7 @@ pub struct Unavailable {}
 
 linear enum Native {
     Windows(win32_vulkan.Window)
-    Mac { window: appkit.Window, resources: gfx.Resources, surface: paint.Surface }
+    Mac { window: appkit.Window, shelf: gfx.Shelf, surface: paint.Surface }
     X11 { window: x11_vulkan.Window, keyboard: x11_text.Keyboard }
 }
 
@@ -34,7 +34,7 @@ pub fn Window.open(title: str, w: u32, h: u32) -> Window needs { Host, gfx.Drive
         }
     } else if std.os.target() is .MacOs {
         let win = appkit.Window.open(title, w, h) ?? fail Unavailable {}
-        return Window { native: .Mac { window: move win, resources: gfx.Resources.new(), surface: paint.Surface.new() } }
+        return Window { native: .Mac { window: move win, shelf: gfx.Shelf.new(), surface: paint.Surface.new() } }
     } else { fail Unavailable {} }
 }
 
@@ -44,7 +44,8 @@ pub fn Window.close(move window: Window) needs { Host, gfx.Driver, std.Unsafe } 
         .Windows(win) => {
             if std.os.target() is .Windows { win32_vulkan.Window.close(move win) } else { assert false }
         }
-        .Mac { window: mac, .. } => {
+        .Mac { window: mac, shelf, .. } => {
+            gfx.Shelf.close(move shelf)
             if std.os.target() is .MacOs { appkit.Window.close(move mac) } else { assert false }
         }
         .X11 { window: x, keyboard } => {
@@ -70,11 +71,14 @@ fn Native.present(mut n: Native, frame: gfx.Frame) -> Option<gfx.Backend> needs 
             n = .Windows(move w)
             result
         }
-        .Mac { window, resources, surface } => {
+        .Mac { window, shelf, surface } => {
             let shown = if std.os.target() is .MacOs {
-                window.present_frame(frame, mut resources, mut surface)
+                let own = shelf.take()
+                let went = window.present_frame(frame, mut own, mut surface)
+                shelf.put(move own)
+                went
             } else { .None }
-            n = .Mac { window: move window, resources: move resources, surface: move surface }
+            n = .Mac { window: move window, shelf: move shelf, surface: move surface }
             shown
         }
         .X11 { window, keyboard } => {
@@ -137,9 +141,9 @@ pub fn Window.pointer_drift(mut win: Window) -> (f32, f32) needs { Host } { if w
 fn Native.hold_pointer(mut n: Native, on: bool) -> bool needs { Host } {
     match move n {
         .Windows(w) => { let ok = if std.os.target() is .Windows { w.hold_pointer(on) } else { false }; n = .Windows(move w); ok }
-        .Mac { window, resources, surface } => {
+        .Mac { window, shelf, surface } => {
             let ok = if std.os.target() is .MacOs { window.hold_pointer(on) } else { false }
-            n = .Mac { window: move window, resources: move resources, surface: move surface }
+            n = .Mac { window: move window, shelf: move shelf, surface: move surface }
             ok
         }
         .X11 { window, keyboard } => { let ok = if std.os.target() is .Linux { window.hold_pointer(on) } else { false }; n = .X11 { window: move window, keyboard: move keyboard }; ok }
@@ -148,9 +152,9 @@ fn Native.hold_pointer(mut n: Native, on: bool) -> bool needs { Host } {
 fn Native.pointer_drift(mut n: Native) -> (f32, f32) needs { Host } {
     match move n {
         .Windows(w) => { let by = if std.os.target() is .Windows { w.pointer_drift() } else { (0.0f32, 0.0f32) }; n = .Windows(move w); by }
-        .Mac { window, resources, surface } => {
+        .Mac { window, shelf, surface } => {
             let by = window.pointer_drift()
-            n = .Mac { window: move window, resources: move resources, surface: move surface }
+            n = .Mac { window: move window, shelf: move shelf, surface: move surface }
             by
         }
         .X11 { window, keyboard } => { let by = if std.os.target() is .Linux { window.pointer_drift() } else { (0.0f32, 0.0f32) }; n = .X11 { window: move window, keyboard: move keyboard }; by }
@@ -201,11 +205,11 @@ fn Native.next(mut n: Native, wait: bool, mut pending: std.VecDeque<(input.Event
             n = .Windows(move w)
             event
         }
-        .Mac { window, resources, surface } => {
+        .Mac { window, shelf, surface } => {
             let event = if std.os.target() is .MacOs {
                 window.next(wait).map { move e => (e, appkit.modifiers(e)) }
             } else { .None }
-            n = .Mac { window: move window, resources: move resources, surface: move surface }
+            n = .Mac { window: move window, shelf: move shelf, surface: move surface }
             event
         }
         .X11 { window, keyboard } => {
@@ -221,8 +225,8 @@ fn Native.next(mut n: Native, wait: bool, mut pending: std.VecDeque<(input.Event
 }
 
 /// Retained through device loss. Slots are zero-based, pixels are straight-alpha RGBA.
-pub fn Window.upload(mut win: Window, slot: u64, move picture: paint.Bitmap) -> bool {
-    win.native.update(.Upload { slot, picture: move picture })
+pub fn Window.upload(mut win: Window, slot: u64, move picture: paint.Bitmap, fine: bool = false) -> bool {
+    win.native.update(.Upload { slot, picture: move picture, fine })
 }
 pub fn Window.forget(mut win: Window, slot: u64) -> bool { win.native.update(.Forget(slot)) }
 /// Keep a mesh for `gfx.Frame.scene`. An empty one frees the slot.
@@ -234,12 +238,12 @@ pub fn Window.respot(mut win: Window, slot: u64, from: u64, spots: [gfx.Spot]) -
 /// A 2048 by 2048 grayscale glyph atlas supplied by the framework.
 pub fn Window.atlas(mut win: Window, move mask: Vec<u8>) -> bool { win.native.update(.Atlas(move mask)) }
 
-enum Update { Upload { slot: u64, picture: paint.Bitmap }, Forget(u64), Atlas(Vec<u8>), Mesh { slot: u64, mesh: gfx.Mesh }, Crowd { slot: u64, spots: Vec<gfx.Spot> }, Respot { slot: u64, from: u64, spots: Vec<gfx.Spot> } }
+enum Update { Upload { slot: u64, picture: paint.Bitmap, fine: bool }, Forget(u64), Atlas(Vec<u8>), Mesh { slot: u64, mesh: gfx.Mesh }, Crowd { slot: u64, spots: Vec<gfx.Spot> }, Respot { slot: u64, from: u64, spots: Vec<gfx.Spot> } }
 fn Native.update(mut n: Native, move change: Update) -> bool {
     match move n {
         .Windows(w) => {
             let ok = match move change {
-                .Upload { slot, picture } => w.upload(slot, move picture)
+                .Upload { slot, picture, fine } => w.upload(slot, move picture, fine)
                 .Forget(slot) => w.forget(slot)
                 .Atlas(mask) => w.atlas(move mask)
                 .Mesh { slot, mesh } => w.mesh(slot, move mesh)
@@ -249,21 +253,23 @@ fn Native.update(mut n: Native, move change: Update) -> bool {
             n = .Windows(move w)
             ok
         }
-        .Mac { window, resources, surface } => {
+        .Mac { window, shelf, surface } => {
+            let own = shelf.take()
             let ok = match move change {
-                .Upload { slot, picture } => resources.upload(slot, move picture)
-                .Forget(slot) => resources.forget(slot)
-                .Atlas(mask) => resources.atlas(move mask)
-                .Mesh { slot, mesh } => resources.mesh(slot, move mesh)
-                .Crowd { slot, spots } => resources.crowd(slot, move spots)
-                .Respot { slot, from, spots } => resources.respot(slot, from, spots)
+                .Upload { slot, picture, fine } => own.upload(slot, move picture, fine)
+                .Forget(slot) => own.forget(slot)
+                .Atlas(mask) => own.atlas(move mask)
+                .Mesh { slot, mesh } => own.mesh(slot, move mesh)
+                .Crowd { slot, spots } => own.crowd(slot, move spots)
+                .Respot { slot, from, spots } => own.respot(slot, from, spots)
             }
-            n = .Mac { window: move window, resources: move resources, surface: move surface }
+            shelf.put(move own)
+            n = .Mac { window: move window, shelf: move shelf, surface: move surface }
             ok
         }
         .X11 { window, keyboard } => {
             let ok = match move change {
-                .Upload { slot, picture } => window.upload(slot, move picture)
+                .Upload { slot, picture, fine } => window.upload(slot, move picture, fine)
                 .Forget(slot) => window.forget(slot)
                 .Atlas(mask) => window.atlas(move mask)
                 .Mesh { slot, mesh } => window.mesh(slot, move mesh)
