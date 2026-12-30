@@ -73,7 +73,7 @@ export async function createWindow({
     wasm.__wasm_call_ctors()
   } catch (error) { stop(); throw error }
   return {
-    wasm, canvas, signal: input.signal, artwork: draw.artwork, held: host.held, clearImages: host.clearImages, wake, stop,
+    wasm, canvas, signal: input.signal, artwork: draw.artwork, held: host.held, clearImages: host.clearImages, wake, stop, fail,
     run(next) {
       step = next
       document.addEventListener('visibilitychange', wake, { signal: input.signal })
