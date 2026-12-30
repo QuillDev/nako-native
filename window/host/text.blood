@@ -241,9 +241,11 @@ fn is_path(s: str) -> bool {
 fn weight_of(w: u64) -> u64 { match w { 0 => 400, 1 => 500, 2 => 600, 5 => 300, _ => 700 } }
 
 fn Text.register(mut t: Text, slot: u64, what: str, weight: u64) -> bool needs { std.Unsafe, Win } {
-    if slot < USER || slot >= FACES || what == "" || what.len() >= 1024 { return false }
+    // An app can put its own fonts in the four text slots, but not in the mono or private ones.
+    if (slot > 3 && slot < USER) || slot >= FACES || what == "" || what.len() >= 1024 { return false }
     let w = weight_of(std.num.min(weight, 3))
     let new = if is_path(what) { t.file(what, w) } else { t.family(std.utf16.utf8_to_utf16(what), w) }
+    if new is .None && slot < USER { return false }
     let_go(t.faces[slot].face)
     let_go(t.faces[slot].fonts)
     t.full = true

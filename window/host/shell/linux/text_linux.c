@@ -264,7 +264,8 @@ void ui_text_begin_frame(UiText *t) {
 }
 
 bool ui_text_register_face(UiText *t, uint32_t face, const uint8_t *spec, uint64_t spec_len, uint32_t weight) {
-    if (!t || face < UI_FACE_USER || face >= UI_FACE_SLOTS || !spec || spec_len == 0 || spec_len >= PATH_CAP) return false;
+    // An app can put its own fonts in the four text slots, but not in the mono or private ones.
+    if (!t || (face > 3u && face < UI_FACE_USER) || face >= UI_FACE_SLOTS || !spec || spec_len == 0 || spec_len >= PATH_CAP) return false;
     if (memchr(spec, 0, (size_t)spec_len) != NULL) return false;
     char name[PATH_CAP];
     memcpy(name, spec, (size_t)spec_len);
@@ -282,6 +283,7 @@ bool ui_text_register_face(UiText *t, uint32_t face, const uint8_t *spec, uint64
         int w = fc_weight(weight > 3 ? 3 : weight);
         if (!fc_find(FC_FAMILY, name, w, true, &found)) fc_find(FC_POSTSCRIPT_NAME, name, w, true, &found);
     }
+    if (!found.set && face < UI_FACE_USER) return false; // the system's font stays
     // Whatever the slot held before, no glyph or sized face made from it is used again.
     for (uint32_t i = 0; i < FONT_CACHE; i++) {
         if (t->fonts[i].used && (t->fonts[i].key >> 16) == face) drop_font(&t->fonts[i]);

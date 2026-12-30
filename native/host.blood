@@ -12,7 +12,8 @@ pub bundle TrayHost = { nako.platform.Bus }
 pub bundle Host = { ui.WindowHost, ImageHost, Dialogs, nako.platform.Win, nako.platform.Bus, nako.platform.MediaApi, nako.platform.MacVoice }
 pub bundle Devices = { nako.platform.Sound.Live, nako.platform.Media.Live }
 
-pub fn text_sizes() -> ui.TextSizes needs { ui.WindowHost } { nako.desktop.text_sizes() }
+/// `fonts` are the app's own font files by face, 0 for regular text and 1 for medium.
+pub fn text_sizes(fonts: Vec<(u8, str)> = []) -> ui.TextSizes needs { ui.WindowHost } { nako.desktop.text_sizes(fonts) }
 
 /// Windows shows nothing when a program without a console ends, so this says why.
 pub fn window_error(title: str, reason: str, log: str) needs { std.sys.Fs, Dialogs } {
