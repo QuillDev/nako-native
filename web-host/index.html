@@ -38,6 +38,6 @@
         return state
       })
     } else page.run(() => wasm.native_turn(id, innerWidth, innerHeight))
-  } catch (error) { page?.stop(); onError(error) }
+  } catch (error) { if (page) page.fail(error); else onError(error) }
 </script>
 </html>

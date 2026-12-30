@@ -15,7 +15,7 @@ Nako Native pins four independent building blocks into one ready-to-use workspac
 
 `nako.update` (`update/`) reads signed builds from a JSON release list or Git branch. Supply the release address, platform, key, expected signed name and install paths. Apps choose when to check, what to show and when to restart. Include `platform`, `tls` and `update` in the workspace.
 
-For TLS 1.3, provide `http.tls.Live` around calls and copy `grants` from [workspace.blood](workspace.blood). Run `python3 tls/tls_check/check.py` for the loopback checks.
+For TLS 1.3, add `Dep { name: "tls", source: .Blood, caps: [.Fs] }` to the app, copy `grants` from [workspace.blood](workspace.blood) and provide `tls.Unaudited` once at the root, outside `http.tls.Live`. Run `python3 tls/tls_check/check.py` for the loopback checks.
 
 On top of those, `nako.native` gives your app one clean API for Linux, macOS, Windows, Android, and browsers (WebAssembly).
 
@@ -23,7 +23,7 @@ On Windows, `win32.Floating` presents premultiplied RGBA frames in a transparent
 
 ## Setup
 
-Requires Blood 0.0.24.
+Requires Blood 0.0.27.
 
 ```sh
 git submodule update --init --recursive

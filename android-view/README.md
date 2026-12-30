@@ -14,7 +14,7 @@ can be active per process. Its app thread survives Activity recreation.
    ```
 
 2. Copy `exports.blood.in` into the root package as `exports.blood`, changing
-   `YOUR_PACKAGE` to its namespace. Blood 0.0.24 only exports root symbols
+   `YOUR_PACKAGE` to its namespace. Blood only exports root symbols
    from a cdylib. Implement `fn start() needs { std.Unsafe, android_view.Bridge, nako.native.Window }`.
    Between runner turns, drain `android_view.receive()` until `.None` and
    invalidate after changes. `android_view.send(bytes)` posts to the UI
