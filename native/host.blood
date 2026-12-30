@@ -1,6 +1,6 @@
 namespace nako.native
 
-pub bundle Window = { ui.WindowHost, ImageHost }
+pub bundle Window = { ui.WindowHost, ImageHost, FrostHost }
 pub bundle Dialogs = { nako.desktop.Dialogs, nako.platform.Settings }
 pub bundle Files = { nako.platform.Win }
 pub bundle Audio = { nako.platform.Sound.Live }
@@ -9,7 +9,7 @@ pub bundle Talk = { nako.platform.Win, nako.platform.MediaApi, nako.platform.Mac
 pub bundle Playback = { nako.platform.Media.Live }
 pub bundle TrayHost = { nako.platform.Bus }
 /// Provide once at the application root. Workers share devices, not windows.
-pub bundle Host = { ui.WindowHost, ImageHost, Dialogs, nako.platform.Win, nako.platform.Bus, nako.platform.MediaApi, nako.platform.MacVoice }
+pub bundle Host = { ui.WindowHost, ImageHost, FrostHost, Dialogs, nako.platform.Win, nako.platform.Bus, nako.platform.MediaApi, nako.platform.MacVoice }
 pub bundle Devices = { nako.platform.Sound.Live, nako.platform.Media.Live }
 
 /// `fonts` are the app's own font files by face, 0 for regular text and 1 for medium.

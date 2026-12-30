@@ -2,7 +2,7 @@
 Package {
     name: "nako.native"
     caps: []
-    ffi: Ffi { symbols: ["nako_image_*", "blood_ui_image_patch"] }
+    ffi: Ffi { symbols: ["nako_image_*", "blood_ui_image_patch", "blood_ui_frost"] }
     deps: [
         Dep { name: "image", source: .Blood }
         Dep { name: "nako.ui", allow_ffi: true }

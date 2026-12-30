@@ -26,6 +26,7 @@ struct Choices { index: u32, style: u32, at: Point, area: Rect }
 
 pub shareable extern service Win {
     @target(os: "windows") @c_symbol("blood_ui_window_message") fn window_message() -> std.ffi.CFn<fn(u64, u32, u64, u64) -> u64>
+    @target(os: "windows") @c_symbol("blood_ui_frost_pixels") fn frost_pixels() -> std.ffi.CFn<fn(u64, u64, u64, u64, u64, u64, u64, u64) -> i32>
 
     @target(os: "windows") fn shell_enter(shell: u64) -> u32 = "blood_ui_shell_enter";
     @target(os: "windows") fn shell_leave(shell: u64) -> u32 = "blood_ui_shell_leave";
