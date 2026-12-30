@@ -78,7 +78,7 @@ priv fn png_chunk(mut out: Vec<u8>, tag: [u8], data: [u8]) {
 
 /// fdAT adds a sequence number to an ordinary IDAT. Let the PNG decoder
 /// handle the filters, palette, transparency and interlacing for each patch.
-priv fn read_patch(a: Animation, f: Patch) -> Option<image.Image> {
+priv fn patch_png(a: Animation, f: Patch) -> Vec<u8> {
     let b = a.data.view_of()
     let header: Vec<u8> = []
     header.push_u32_be(f.w.to_u32())
@@ -97,7 +97,7 @@ priv fn read_patch(a: Animation, f: Patch) -> Option<image.Image> {
         at = end
     }
     png_chunk(mut out, b"IEND", b"")
-    (try image.decode(out, image.Caps {})).ok()
+    out
 }
 
 /// Both the decoder and the window use straight alpha.
@@ -138,10 +138,10 @@ priv fn paint_patch(mut a: Animation, f: Patch, pixels: [u8]) {
     }
 }
 
-priv fn advance_png(mut a: Animation, now: u64) -> bool {
+priv fn advance_png(mut a: Animation, now: u64, decode: [u8] -> Option<image.Image>) -> bool {
     if a.due == std.u64.MAX || now < a.due { return false }
     let f = a.frames[a.next]
-    let .Some(patch) = move read_patch(a, f) else { a.due = std.u64.MAX; return false }
+    let .Some(patch) = move decode(patch_png(a, f)) else { a.due = std.u64.MAX; return false }
     if a.next == 0 {
         a.previous.clear()
         a.rgba.clear()

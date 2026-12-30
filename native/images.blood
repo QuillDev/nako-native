@@ -9,7 +9,13 @@ pub struct DecodedImage {
 /// Bound the poster's long side. Animated frames keep their original resolution
 /// so the same upload can also be shown at full size.
 pub fn decode_image(bytes: [u8], side: u32 = 8192) -> Option<DecodedImage> {
-    let .Some(full) = (try image.decode(bytes, image.Caps {})).ok() else { return .None }
+    decode_with(bytes, side, decode_pixels)
+}
+
+priv fn decode_pixels(bytes: [u8]) -> Option<image.Image> { (try image.decode(bytes, image.Caps {})).ok() }
+
+priv fn decode_with(bytes: [u8], side: u32, decode: [u8] -> Option<image.Image>) -> Option<DecodedImage> {
+    let .Some(full) = decode(bytes) else { return .None }
     let animation = animation_of(bytes, full.w, full.h)
     let most = std.num.max(full.w, full.h)
     if most <= side { return .Some(DecodedImage { w: full.w, h: full.h, rgba: full.pixels.clone(), animation }) }
@@ -61,7 +67,7 @@ pub fn Images.step<Msg>(mut store: Images, mut window: ui.Window, mut scene: ui.
         if playback is .Only(one) && one.raw != id { continue }
         let _ = store.playing.modify(id) { mut a =>
             let next = a.next
-            if advance_png(mut a, now) {
+            if advance_png(mut a, now, decode_pixels) {
                 let b = changed_bounds(a, next)
                 if next != 0 && ImageHost.patch(window.host_handle(), id.to_u64(), a.rgba, a.w, a.h, b[0], b[1], b[2], b[3]) != 0 {
                     paint = true
