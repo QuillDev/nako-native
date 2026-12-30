@@ -4,7 +4,7 @@ namespace host
 @target(os: "windows")
 @export("blood_ui_capabilities")
 pub fn blood_ui_capabilities() -> u64 {
-    ui.CAP_TRIS | ui.CAP_HOTKEYS | ui.CAP_EXTERNAL_TEX | ui.CAP_UI_SCALE | ui.CAP_PANEL_ORIGIN | ui.CAP_LAYER_OVERLAY | ui.CAP_SCREEN_SHARE_PRIV | ui.CAP_A11Y | ui.CAP_IME
+    ui.CAP_TRIS | ui.CAP_GLASS | ui.CAP_HOTKEYS | ui.CAP_EXTERNAL_TEX | ui.CAP_UI_SCALE | ui.CAP_PANEL_ORIGIN | ui.CAP_LAYER_OVERLAY | ui.CAP_SCREEN_SHARE_PRIV | ui.CAP_A11Y | ui.CAP_IME
 }
 @target(os: "windows")
 @export("blood_ui_now_ns")
@@ -462,7 +462,23 @@ pub fn blood_ui_unregister_hotkey(host: u64, id: u64) -> u64 {
 }
 @target(os: "windows")
 @export("blood_ui_set_glass")
-pub fn blood_ui_set_glass(_host: u64, _knobs: [ui.GlassKnobs]) -> u64 { 0 }
+pub fn blood_ui_set_glass(host: u64, knobs: [ui.GlassKnobs]) -> u64 {
+    provide { std.Unsafe } { provide { Win, Words, Reader, Graphics } {
+        let .Some(h) = enter(host) else { return 0 }
+        defer h.leave()
+        let s = h.read()
+        if knobs.len() == 0 || s.headless || s.window == 0 { return 0 }
+        let k = knobs[0]
+        let on = k.glass_opacity > 0.0 || k.frost_opacity > 0.0
+        // Windows before 11 22H2 has no backdrop to give. Windows picks the corner's size itself.
+        let backdrop: u32 = if on { 3 } else if s.panel { 1 } else { 2 }
+        if Win.frame_look(s.window, 38, mut backdrop, 4) != 0 { return 0 }
+        let corner: u32 = if on && k.corner_radius > 0.0 { 2 } else { 0 }
+        let _ = Win.frame_look(s.window, 33, mut corner, 4)
+        h.edit { mut s => s.frosted = on }
+        1
+    } }
+}
 @target(os: "windows")
 @export("blood_ui_upload_external_pixels")
 pub fn blood_ui_upload_external_pixels(host: u64, slot: u64, pixels: [u8], w: u64, h_px: u64, row_bytes: u64, order: u64) -> u64 {

@@ -30,6 +30,8 @@ struct Shell {
     ignores_mouse: bool
     light: bool
     frameless: bool
+    /// Windows blurs what is behind the window.
+    frosted: bool
     fullscreen: bool
     drop_x: f32
     drop_y: f32
@@ -290,7 +292,7 @@ fn Host.dress(h: Host) needs { std.Unsafe, Win } {
     let dark: u32 = if s.light { 0 } else { 1 }
     let _ = Win.frame_look(s.window, 20, mut dark, 4)
     // Windows would fill the see-through parts of a panel with its backdrop.
-    let backdrop: u32 = if s.panel { 1 } else { 2 }
+    let backdrop: u32 = if s.frosted { 3 } else if s.panel { 1 } else { 2 }
     let _ = Win.frame_look(s.window, 38, mut backdrop, 4)
 }
 
