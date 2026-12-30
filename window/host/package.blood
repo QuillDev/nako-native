@@ -14,7 +14,7 @@ Package {
         symbols: [
             "blood_ui_*", "blood_linux_*", "@indirect", "calloc", "free", "memcpy", "memcmp", "LoadLibraryExA", "GetProcAddress"
             "RegisterClassExW", "CreateWindowExW", "DestroyWindow", "DefWindowProcW", "FindWindowExW", "GetWindowThreadProcessId", "SetWindowLongPtrW", "GetWindowLongPtrW"
-            "ShowWindowAsync", "SetForegroundWindow", "LoadIconW", "GetSystemMetricsForDpi", "SystemParametersInfoW"
+            "ShowWindowAsync", "SetForegroundWindow", "AttachThreadInput", "SetFocus", "LoadIconW", "GetSystemMetricsForDpi", "SystemParametersInfoW"
             "DragAcceptFiles", "DragQueryFileW", "DragQueryPoint", "DragFinish"
             "ShowWindow", "UpdateWindow", "SetWindowPos", "SetWindowTextW", "AdjustWindowRectExForDpi", "GetClientRect", "GetWindowRect", "GetDpiForWindow"
             "SetProcessDpiAwarenessContext", "GetWindowPlacement", "SetWindowPlacement", "IsIconic", "IsZoomed", "GetForegroundWindow", "SetWindowDisplayAffinity"

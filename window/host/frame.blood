@@ -90,7 +90,16 @@ pub fn blood_ui_raise(host: u64, _token: [u8]) -> u64 {
         let w = h.read().window
         if w == 0 { return 0 }
         if Win.minimized(w) != 0 { let _ = Win.show_window(w, 9) }
-        if Win.bring_forward(w) != 0 { 1 } else { 0 }
+        let _ = Win.bring_forward(w)
+        let front = Win.foreground()
+        if front == w { let _ = Win.take_keys(w); return 1 }
+        // Windows can refuse a program that wasn't in use. Sharing input with the one that is lets it through.
+        let (mine, other) = (Win.thread(), Win.window_thread(front, 0))
+        if other == 0 || other == mine || Win.share_input(mine, other, 1) == 0 { return 0 }
+        let _ = Win.bring_forward(w)
+        let _ = Win.take_keys(w)
+        let _ = Win.share_input(mine, other, 0)
+        if Win.foreground() == w { 1 } else { 0 }
     } }
 }
 

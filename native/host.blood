@@ -7,9 +7,9 @@ pub bundle Audio = { nako.platform.Sound.Live }
 /// The microphone and speakers together, for a conversation.
 pub bundle Talk = { nako.platform.Win, nako.platform.MediaApi, nako.platform.MacVoice }
 pub bundle Playback = { nako.platform.Media.Live }
-pub bundle TrayHost = { nako.platform.Bus }
+pub bundle TrayHost = { nako.platform.Bus, nako.platform.Win, nako.platform.WinTray }
 /// Provide once at the application root. Workers share devices, not windows.
-pub bundle Host = { ui.WindowHost, ImageHost, FrostHost, Dialogs, nako.platform.Win, nako.platform.Bus, nako.platform.MediaApi, nako.platform.MacVoice }
+pub bundle Host = { ui.WindowHost, ImageHost, FrostHost, Dialogs, nako.platform.Win, nako.platform.WinTray, nako.platform.Bus, nako.platform.MediaApi, nako.platform.MacVoice }
 pub bundle Devices = { nako.platform.Sound.Live, nako.platform.Media.Live }
 
 /// `fonts` are the app's own font files by face, 0 for regular text and 1 for medium.
