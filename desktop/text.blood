@@ -1,9 +1,10 @@
-/// Text sizes from the window system's own fonts.
+/// Text sizes from the window system's own fonts, or the app's.
 namespace nako.desktop
 
-/// Measures every printable ASCII character once for each face, large, where rounding doesn't show.
-pub fn text_sizes() -> ui.TextSizes needs { ui.WindowHost } {
+/// Measures every printable ASCII character once for each face, large, where rounding doesn't show. `fonts` are files by face, for an app that also gives them to its window.
+pub fn text_sizes(fonts: Vec<(u8, str)> = []) -> ui.TextSizes needs { ui.WindowHost } {
     let sh = ui.Window.open(64.0, 64.0, "", .Dark, ui.SurfaceMode.Headless)
+    for (face, file) in fonts { let _ = sh.font(face, file, 0) }
     let widths: Vec<f32> = []
     for face in 0..4u64 {
         for code in 32..127u64 {

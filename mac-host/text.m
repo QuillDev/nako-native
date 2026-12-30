@@ -66,7 +66,8 @@ static NSFont *font(FontBook *b, unsigned slot, CGFloat size) {
 }
 
 bool ui_metal_register_face(UiMetal *m, uint32_t slot, const uint8_t *spec, uint64_t n, uint32_t style) {
-    if (slot < 16 || slot > 255 || !spec || !n || n > 4096 || memchr(spec, 0, n)) return false;
+    // An app can put its own fonts in the four text slots, but not in the mono or private ones.
+    if ((slot > 3 && slot < 16) || slot > 255 || !spec || !n || n > 4096 || memchr(spec, 0, n)) return false;
     NSString *name = string(spec, n);
     if (!name) return false;
     NSFontDescriptor *desc;
@@ -75,6 +76,7 @@ bool ui_metal_register_face(UiMetal *m, uint32_t slot, const uint8_t *spec, uint
         NSArray *fonts = CFBridgingRelease(CTFontManagerCreateFontDescriptorsFromURL((__bridge CFURLRef)url));
         desc = fonts.firstObject;
     } else desc = named(name, 16, style).fontDescriptor;
+    if (!desc && slot < 16) return false; // the system's font stays
     m->book->faces[slot] = desc;
     [m->book->sizes removeAllObjects];
     m->book->reset = true;

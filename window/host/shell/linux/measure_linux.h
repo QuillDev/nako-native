@@ -295,7 +295,8 @@ static void ui_measure_clear_widths_for_locked(const UiText *t) {
 }
 
 static void ui_measure_note_face(const UiText *t, uint32_t face, const uint8_t *spec, uint64_t spec_len, uint32_t weight, bool registered) {
-    if (!t || face < UI_FACE_USER || face >= UI_FACE_SLOTS) return;
+    if (!t || (face > 3u && face < UI_FACE_USER) || face >= UI_FACE_SLOTS) return;
+    if (!registered && face < UI_FACE_USER) return; // what the slot had stays
     pthread_mutex_lock(&g_measure_mu);
     ui_measure_clear_widths_for_locked(t);
     uint32_t slot = MEASURE_REG_CAP;
@@ -439,16 +440,13 @@ float ui_text_measure(
         }
     }
     if (!ff) {
-        if (face >= UI_FACE_USER) {
-            for (uint32_t i = 0; i < MEASURE_REG_CAP; i++) {
-                if (g_measure.reg_faces[i].used && g_measure.reg_faces[i].owner == t && g_measure.reg_faces[i].face == face) {
-                    ff = &g_measure.reg_faces[i].file;
-                    break;
-                }
+        for (uint32_t i = 0; i < MEASURE_REG_CAP; i++) {
+            if (g_measure.reg_faces[i].used && g_measure.reg_faces[i].owner == t && g_measure.reg_faces[i].face == face) {
+                ff = &g_measure.reg_faces[i].file;
+                break;
             }
-        } else if (g_measure.sys_faces[face].set) {
-            ff = &g_measure.sys_faces[face];
         }
+        if (!ff && face < UI_FACE_USER && g_measure.sys_faces[face].set) ff = &g_measure.sys_faces[face];
         if (!ff) ff = &g_measure.sys_faces[0];
     }
 
