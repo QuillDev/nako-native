@@ -45,6 +45,8 @@ pub shareable extern service Win {
     @target(os: "windows") fn get_long(w: u64, i: i32) -> u64 = "GetWindowLongPtrW";
     @target(os: "windows") fn show_async(w: u64, how: i32) -> i32 = "ShowWindowAsync";
     @target(os: "windows") fn bring_forward(w: u64) -> i32 = "SetForegroundWindow";
+    @target(os: "windows") fn share_input(mine: u32, other: u32, on: i32) -> i32 = "AttachThreadInput";
+    @target(os: "windows") fn take_keys(w: u64) -> u64 = "SetFocus";
     @target(os: "windows") fn load_icon(program: u64, id: u64) -> u64 = "LoadIconW";
     @target(os: "windows") fn metric(key: i32, dpi: u32) -> i32 = "GetSystemMetricsForDpi";
     @target(os: "windows") fn parameter(action: u32, value: u32, mut out: u32, flags: u32) -> i32 = "SystemParametersInfoW";
