@@ -75,6 +75,8 @@ struct Shell {
     /// Windows mixes this window with what is behind it, pixel by pixel.
     layered: bool
     canvas: Canvas
+    /// Where the picture of what is behind it is made. See `frost.blood`.
+    frost: u64
 
     /// What screen readers see. See `reader.blood`.
     reader: u64
@@ -345,6 +347,7 @@ fn Host.finish_closing(h: Host) needs { std.Unsafe, Win, gfx.Driver } {
         h.edit { mut s => s.drawing = 0; s.gpu = false }
     }
     s.canvas.drop()
+    h.close_frost()
     if s.text != 0 {
         let t = std.hot.box_into_inner<Text>(s.text)
         t.close()

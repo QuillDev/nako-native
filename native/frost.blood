@@ -1,0 +1,55 @@
+/// Frosted glass an app draws itself: a blurred picture of what is behind its window.
+namespace nako.native
+
+pub extern service FrostHost {
+    @target(os: "windows") fn grab(host: u64, blur: f32, mut out: [u8]) -> u64 = "blood_ui_frost";
+}
+
+/// `image` is none while there is no picture. Draw it over the whole window, under everything else.
+pub struct Frost { pub image: ui.ImageId = ui.ImageId.none(), priv px: Vec<u8> = [] }
+
+pub fn Frost.new() -> Frost { Frost {} }
+
+/// Looks behind the window again. Returns whether the picture changed. Only Windows has one.
+priv fn Frost.look(mut f: Frost, mut window: ui.Window, blur: f32) -> bool needs { ui.WindowHost, FrostHost } {
+    if std.os.target() is .Windows {
+        let size = window.pixel_size()
+        let room = size.w.to_u64() * size.h.to_u64() / 4
+        if f.px.len() < room { f.px = Vec.zeroed_u8(room) }
+        let got = FrostHost.grab(window.host_handle(), blur, mut f.px)
+        if got == 1 { return false }
+        if got == 0 {
+            if f.image.is_none() { return false }
+            window.release_image(f.image)
+            f.image = ui.ImageId.none()
+            return true
+        }
+        let (w, h) = (got >> 32, got & 0xffff_ffff)
+        f.image = window.replace_image(f.image, f.px[0..w * h * 4], w, h)
+        true
+    } else { false }
+}
+
+/// Call once per turn while the window shows. Paints a new picture without laying the window out again.
+/// Returns whether `image` is another one, which the app then has to draw with.
+pub fn Frost.step<Msg>(mut f: Frost, mut window: ui.Window, mut scene: ui.Scene<Msg>, blur: f32) -> bool needs { ui.WindowHost, FrostHost } {
+    let was = f.image
+    if !f.look(mut window, blur) { return false }
+    let active = scene.wants_frame()
+    let _ = window.present(mut scene, .Paint, active)
+    f.image != was
+}
+
+/// Whether windows here can show what is behind them.
+pub fn is_see_through() -> bool { std.os.target() is .Windows }
+
+/// A sheet of glass `size` large with light along its edge, over `image` when there is one. Solid over `backing` where windows can't be seen through.
+pub fn draw_glass<Msg>(mut v: ui.View<Msg>, key: str, size: ui.Size, image: ui.ImageId, tint: ui.Color, opacity: f32, backing: ui.Color, radius: f32 = 14.0) {
+    if !is_see_through() { v.rect(key, ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(ui.Color.over_srgb(backing, tint, opacity)) }) }); return }
+    v.stack(key, ui.Box { h: .Fill, style: v.style(ui.Style { radius, clip_children: true }) }) { mut v =>
+        v.decorative()
+        if !image.is_none() { v.image("behind", size, image) }
+        let rim = ui.GlassRim { width: 1.0, glow_spread: 12.0, glow: 0.12, sheen: 0.8, corner: 0.7, wash: 0.04 }
+        v.rect("tint", ui.Box { h: .Fill, style: v.style(ui.Style { bg: .Some(tint.with_alpha(opacity)), radius, border_w: 1.0, border: .Some(ui.Color.from_rgb(0xffffff, 0.42)), glass: .Surface, glass_rim: .Some(rim) }) })
+    }
+}
