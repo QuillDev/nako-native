@@ -25,3 +25,33 @@ test "a signed name cannot stand in for another file or version" {
     assert (try check_note(note, "0.10.0", .VersionAndFile("client_0.10.0.tar.gz"))) is .Err(.WrongVersion)
     assert (try check_note("$note\tversion:0.10.0", "0.10.0", .VersionAndFile("other.zip"))) is .Err(.WrongFile)
 }
+
+test "strict feeds distinguish an incomplete list from a newer unsigned build and no update" {
+    let f = Feed { url: "", system: "linux", current: "0.9.9" }
+    let strict = Feed { strict: true, ..f.clone() }
+    let good = "{\"version\":\"0.10.0\",\"platforms\":{\"linux\":{\"url\":\"https://a.test/n.zip\",\"signature\":\"sig\"}}}"
+    let unsigned = good.replace("\"sig\"", "\"\"")
+    let no_url = good.replace("https://a.test/n.zip", "")
+    for feed in [f.clone(), strict.clone()] {
+        assert select(feed, good)? is .Some(r) && r.version == "0.10.0" && r.url == "https://a.test/n.zip" && r.signature == "sig"
+    }
+    assert (try select(strict, LIST)) is .Err(.InvalidList)
+    assert (try select(strict, good.replace("\"url\"", "\"other\""))) is .Err(.InvalidList)
+    assert (try select(strict, unsigned)) is .Err(.Unsigned)
+    assert (try select(strict, no_url)) is .Err(.Address)
+    assert select(strict, unsigned, "0.11.0")? is .None
+    assert select(Feed { current: "0.10.0", ..strict.clone() }, unsigned)? is .None
+    assert select(f, unsigned)? is .None && select(f, no_url)? is .None
+}
+
+test "strict redirects allow a signed asset URL or root path but not a relative hop or a downgrade" {
+    let from = "https://a.test/releases/latest.json"
+    let asset = "https://files.test/app?sig=a%2Bb"
+    assert strict_redirect(from, true, .Some(asset.clone()))? == asset
+    assert strict_redirect(from, true, .Some("/app"))? == "https://a.test/app"
+    assert strict_redirect("http://localhost/list", false, .Some("http://localhost/app"))? == "http://localhost/app"
+    for to in ["http://localhost/app", "//files.test/app", "../app", "app", ""] {
+        assert (try strict_redirect(from, true, .Some(to.clone()))) is .Err(.Address)
+    }
+    assert (try strict_redirect(from, true, .None)) is .Err(.Address)
+}

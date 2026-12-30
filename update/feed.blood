@@ -7,9 +7,10 @@ pub enum Error {
 }
 
 /// Numeric lists have one strict three-part version for all platforms. Otherwise a platform can override it.
+/// Strict feeds require every entry to name its file and signature, and only follow absolute URLs or root paths.
 pub struct Feed {
     pub url: str, pub system: str, pub current: str, pub numeric: bool = false, pub loopback_only: bool = false,
-    pub list_limit: u64 = 1_048_576, pub list_ms: u64 = 600_000, pub hops: u64 = 6
+    pub list_limit: u64 = 1_048_576, pub list_ms: u64 = 600_000, pub hops: u64 = 6, pub strict: bool = false
 }
 
 @derive(std.Json)
@@ -20,6 +21,13 @@ pub struct Release { pub version: str, pub url: str, pub signature: str, pub siz
 @derive(std.Json)
 priv struct List { version: str, notes: Option<str>, platforms: Map<str, Build> = Map.new() }
 
+// Check presence separately: a missing field invalidates the whole list, even on a different platform.
+@derive(std.Json)
+priv struct RequiredBuild { url: str, signature: str }
+
+@derive(std.Json)
+priv struct RequiredList { platforms: Map<str, RequiredBuild> = Map.new() }
+
 priv fn numeric(text: str) -> bool {
     let parts = text.split(".")
     for p in parts { if p.len() > 9 || number_of(p) is .None { return false } }
@@ -27,14 +35,29 @@ priv fn numeric(text: str) -> bool {
 }
 
 pub fn select(feed: Feed, json: str, expected: str = "") -> Option<Release> fails { Error } {
+    if feed.strict { let _ = std.json.decode<RequiredList>(json) ?? fail .InvalidList }
     let list = std.json.decode<List>(json) ?? fail .InvalidList
     let .Some(build) = list.platforms.lookup(feed.system) else { return .None }
-    if build.url.is_empty() || build.signature.is_empty() { return .None }
     if feed.numeric && (!numeric(list.version) || !numeric(feed.current)) { return .None }
     let version = if feed.numeric { list.version.clone() } else { (build.version ?? list.version).trim() }
     if !is_newer(version, feed.current) || is_newer(expected, version) { return .None }
+    if build.url.is_empty() || build.signature.is_empty() {
+        if !feed.strict { return .None }
+        if build.url.is_empty() { fail .Address }
+        fail .Unsigned
+    }
     let notes = build.notes ?? list.notes ?? ""
     .Some(Release { version, notes, url: build.url.clone(), signature: build.signature.clone(), size: build.size })
+}
+
+priv fn strict_redirect(at: str, secure: bool, location: Option<str>) -> str fails { Error } {
+    let to = location ?? fail .Address
+    if to.starts_with("/") && !to.starts_with("//") {
+        let end = at.find_from("/", 8) ?? at.len()
+        return "${at[0..end]}$to"
+    }
+    if to.starts_with("https://") || (!secure && to.starts_with("http://")) { return to.clone() }
+    fail .Address
 }
 
 /// Public downloads carry no credentials. Check every hop, including redirects off the original host.
@@ -46,12 +69,17 @@ priv fn fetch(url: str, most: u64, ms: u64, feed: Feed) -> Vec<u8>
         let parsed = std.url.parse(at) ?? fail .Address
         let local = parsed.host == "localhost" || parsed.host == "127.0.0.1" || parsed.host == "[::1]"
         if (!local && feed.loopback_only) || !(parsed.scheme == "https" || (local && parsed.scheme == "http")) { fail .Address }
+        if feed.strict && !local && !at.starts_with("https://") { fail .Address }
         let ask = http.ClientRequest.get(at).with_max_response_bytes(most).with_timeout(http.ClientTimeout { headers_ms: 30_000, total_ms: ms, idle_ms: 30_000 })
         let stream = nako_tls.open(ask, http.StreamConfig { allow_http: local, allow_private_ips: true, max_body_bytes: .Some(most) }) ?? fail .Offline
         defer http.HttpStream.close(move stream)
         if !stream.is_redirect() {
             if !stream.is_ok() { fail .Http(stream.status().to_u32()) }
             return stream.read_all_bytes() ?? fail .Offline
+        }
+        if feed.strict {
+            at = strict_redirect(at, parsed.scheme == "https", stream.header("Location"))?
+            continue
         }
         let to = stream.header("Location") ?? fail .Redirects
         let next = if to.starts_with("https://") { to.clone() } else { (std.url.resolve(at, to) ?? fail .Redirects).href() }
