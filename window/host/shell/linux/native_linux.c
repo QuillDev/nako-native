@@ -245,7 +245,7 @@ uint64_t blood_ui_present_frame(
         .text_len = text_len, .qn = count(quad_count), .tn = count(tri_count), .ic = count(icon_count), .rn = count(run_count),
         .sn = count(stroke_count), .in = count(image_count), .cn = count(clip_count), .side = (float)sidebar_w_milli / 256.0f,
     };
-    return ui_shell_present(host, flags, draw_scene, &s);
+    return ui_shell_present(host, flags, s.side, draw_scene, &s);
 }
 
 typedef struct { const uint8_t *bytes, *family; uint64_t len, family_len, id; float size, *out; } TextCall;

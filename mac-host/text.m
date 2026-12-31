@@ -65,7 +65,7 @@ static NSFont *font(FontBook *b, unsigned slot, CGFloat size) {
     return f;
 }
 
-bool ui_metal_register_face(UiMetal *m, uint32_t slot, const uint8_t *spec, uint64_t n, uint32_t style) {
+bool add_face(UiGpu *m, uint32_t slot, const uint8_t *spec, uint64_t n, uint32_t style) {
     // An app can put its own fonts in the four text slots, but not in the mono or private ones.
     if ((slot > 3 && slot < 16) || slot > 255 || !spec || !n || n > 4096 || memchr(spec, 0, n)) return false;
     NSString *name = string(spec, n);
@@ -82,7 +82,7 @@ bool ui_metal_register_face(UiMetal *m, uint32_t slot, const uint8_t *spec, uint
     m->book->reset = true;
     return desc != nil;
 }
-bool ui_metal_set_face_features(UiMetal *m, uint32_t slot, const uint8_t *spec, uint64_t n) {
+bool face_features(UiGpu *m, uint32_t slot, const uint8_t *spec, uint64_t n) {
     if (slot > 255 || (slot > 6 && slot < 16) || n > 4096 || (n && !spec)) return false;
     NSCharacterSet *spaces = NSCharacterSet.whitespaceAndNewlineCharacterSet;
     NSString *list = n ? [string(spec, n) stringByTrimmingCharactersInSet:spaces] : @"";
@@ -114,10 +114,7 @@ static NSAttributedString *attributed(NSString *s, NSFont *f) {
 static CTLineRef line_for(NSString *s, NSFont *f) CF_RETURNS_RETAINED {
     return CTLineCreateWithAttributedString((__bridge CFAttributedStringRef)attributed(s, f));
 }
-bool ui_metal_measure_text_cached(UiMetal *m, const uint8_t *text, uint64_t len, float size, uint32_t face, float *width) {
-    return false;
-}
-float ui_metal_measure_text(UiMetal *m, const uint8_t *text, uint64_t len, float size, uint32_t face,
+float measure_text(UiGpu *m, const uint8_t *text, uint64_t len, float size, uint32_t face,
                              const uint8_t *family, uint64_t n) {
     NSString *s = string(text, len);
     NSFont *f = font(m->book, face, size);
@@ -128,7 +125,7 @@ float ui_metal_measure_text(UiMetal *m, const uint8_t *text, uint64_t len, float
     CFRelease(line);
     return width;
 }
-bool ui_metal_font_metrics(UiMetal *m, float size, uint32_t face, float out[4]) {
+bool font_metrics(UiGpu *m, float size, uint32_t face, float out[4]) {
     @autoreleasepool {
         CTFontRef f = (__bridge CTFontRef)font(m->book, face, size);
         if (!f) return false;
@@ -139,7 +136,7 @@ bool ui_metal_font_metrics(UiMetal *m, float size, uint32_t face, float out[4]) 
         return true;
     }
 }
-uint64_t ui_metal_field_offsets(UiMetal *m, const uint8_t *text, uint64_t len, float size, uint64_t face,
+uint64_t field_offsets(UiGpu *m, const uint8_t *text, uint64_t len, float size, uint64_t face,
                                 const uint64_t *bytes, uint64_t count, float *out, uint64_t cap) {
     if (!count || count > cap || !bytes || !out || !text || face > 255) return 0;
     NSString *s = string(text, len);
@@ -178,16 +175,16 @@ void begin_text(FontBook *b, float scale) {
         CGContextSetGrayFillColor(b->atlas, 1, 1);
     }
 }
-uint32_t mac_frame_changed(UiMetal *m) { return m->book->dirty; }
-void mac_frame_mask(UiMetal *m, uint8_t *dst, uint64_t cap) {
+uint32_t mac_frame_changed(UiGpu *m) { return m->book->dirty; }
+void mac_frame_mask(UiGpu *m, uint8_t *dst, uint64_t cap) {
     FontBook *b = m->book;
     if (!b->atlas || cap < Side * Side) return;
     memcpy(dst, CGBitmapContextGetData(b->atlas), Side * Side);
     b->dirty = false;
 }
 
-uint32_t mac_frame_recolored(UiMetal *m) { return m->book->recolored; }
-void mac_frame_colors(UiMetal *m, uint8_t *dst, uint64_t cap) {
+uint32_t mac_frame_recolored(UiGpu *m) { return m->book->recolored; }
+void mac_frame_colors(UiGpu *m, uint8_t *dst, uint64_t cap) {
     FontBook *b = m->book;
     if (!b->colors || cap < Colors * Colors * 4) return;
     memcpy(dst, b->colors, Colors * Colors * 4);
@@ -316,7 +313,7 @@ static uint64_t emit(FontBook *b, CTLineRef line, const TextRun *r, CGFloat base
     }
     return n;
 }
-uint64_t mac_frame_shape(UiMetal *m, const TextRun *r, const uint8_t *bytes, uint64_t len,
+uint64_t mac_frame_shape(UiGpu *m, const TextRun *r, const uint8_t *bytes, uint64_t len,
                          uint32_t scroll, GlyphInst *out, uint64_t cap) {
     FontBook *b = m->book;
     CGFloat size = r->size_milli / 16.0, w = r->rect[2], h = r->rect[3];
@@ -352,7 +349,7 @@ uint64_t mac_frame_shape(UiMetal *m, const TextRun *r, const uint8_t *bytes, uin
     return n;
 }
 
-uint32_t mac_frame_icon(UiMetal *m, const IconRun *r, const uint8_t *bytes, uint64_t len, GlyphInst *out) {
+uint32_t mac_frame_icon(UiGpu *m, const IconRun *r, const uint8_t *bytes, uint64_t len, GlyphInst *out) {
     FontBook *b = m->book;
     NSString *name = string(bytes, len);
     int kind = r->kind & 3, style = r->weight & 7;
@@ -391,7 +388,7 @@ uint32_t mac_frame_icon(UiMetal *m, const IconRun *r, const uint8_t *bytes, uint
                        round((r->rect[1] + r->rect[3] / 2) * b->scale - t.h / 2.));
     return 1;
 }
-uint64_t ui_metal_evict_icon(UiMetal *m, const uint8_t *key, uint64_t len) {
+uint64_t evict_icon(UiGpu *m, const uint8_t *key, uint64_t len) {
     NSString *name = string(key, len);
     uint64_t n = 0;
     for (id k in m->book->tiles.allKeys) {

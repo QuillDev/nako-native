@@ -1,4 +1,4 @@
-/// AppKit's WindowHost for the kit runner. Only macOS links the native shell.
+/// Draws the kit in the AppKit windows from Nako Platform.
 Package {
     name: "mac_host"
     deps: [
@@ -8,13 +8,14 @@ Package {
         Dep { name: "metal", allow_ffi: true }
         Dep { name: "metal_frame", allow_ffi: true }
         Dep { name: "paint" }
+        Dep { name: "mac_shell", allow_ffi: true }
     ]
     ffi: Ffi {
         symbols: ["mac_frame_*"]
         macos: Link {
-            c_sources: ["window.m", "text.m", "access.m"]
+            c_sources: ["draw.m", "text.m"]
             c_flags: ["-std=c23", "-fobjc-arc", "-Wno-nullability-completeness"]
-            frameworks: ["AppKit", "Metal", "QuartzCore", "CoreText", "CoreGraphics", "Carbon", "UniformTypeIdentifiers"]
+            frameworks: ["AppKit", "Metal", "QuartzCore", "CoreText", "CoreGraphics", "UniformTypeIdentifiers"]
         }
     }
 }

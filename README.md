@@ -17,7 +17,7 @@ Each repository has one job:
 - **Nako Renderer** draws on whatever hardware is there.
 - **Nako Native** builds apps from those two for any target. It holds the app API, the build scripts and the code that joins a window to a renderer.
 
-Android and the standalone Windows and X11 windows are in `platform/window/`. So are the Windows and Linux windows the UI kit opens. The macOS ones are still here, in `window/host/shell/mac`, `window/appkit` and `mac-host`, as is the browser host in `web-host`. They move next. For lower-level examples, see the Windows counter and gallery and the Android touch app in `examples/`.
+Android and the standalone Windows and X11 windows are in `platform/window/`. So are the windows the UI kit opens on Windows, Linux and macOS. The standalone macOS window in `window/appkit` and the browser host in `web-host` are still here and move next. For lower-level examples, see the Windows counter and gallery and the Android touch app in `examples/`.
 
 `nako.update` (`update/`) reads signed builds from a JSON release list or Git branch. Supply the release address, platform, key, expected signed name and install paths. Apps choose when to check, what to show and when to restart. Include `platform`, `tls` and `update` in the workspace.
 
