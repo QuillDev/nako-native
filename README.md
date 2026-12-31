@@ -56,6 +56,18 @@ In a browser, pass `transparent: true` to `createWindow` to show the page behind
 
 For pixel art and single-line labels, opt in with `createWindow({ artwork: {} })` and provide the `native_artwork` export described in [the renderer guide](renderer/README.md#pixel-artwork). The host supplies the module and imports. Optional `load` and `resolve` callbacks handle custom sources. `window.artwork.snapshot(w, h, scale)` accepts offscreen UI lanes through `raster`; if `waiting` is set, await it and replay before calling `take()` for the bitmap.
 
+## Browser extensions
+
+An app can run in a browser extension's popup, side panel or tab. From the app workspace, build it into the folder that holds `manifest.json`:
+
+```sh
+scripts/build-extension.sh examples/extension examples/extension/page
+```
+
+Load that folder with **Load unpacked** in `chrome://extensions`. The manifest needs `'wasm-unsafe-eval'` in its `extension_pages` policy.
+
+The page calls `openPanel({ onMessage })` from `blood/extension.js`, which adds the canvas and runs the app. Browser APIs stay in the page. The app exports `native_open`, `native_message` and `native_turn`, and imports `native_post`. Bytes go to the app with `panel.send(bytes)` and come back through `onMessage`, the way `BloodView` works on Android, so one app can use both. See [examples/extension](examples/extension).
+
 ## Images
 
 Keep one `nako.native.Images {}` per window. `nako.native.decode_image(bytes)` returns an optional decoded raster image and can run on a worker. On the window thread, `images.upload(mut window, move decoded)` gives you a `nako.ui.Image`. Use `pic.draw(mut v, "photo", pic.fit(area))` for either stills or animated PNGs. Release the upload with `images.release(mut window, pic.id)`.
