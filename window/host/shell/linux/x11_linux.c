@@ -1008,11 +1008,19 @@ static void x11_hotkey_pressed(LinuxShell *s, const xcb_key_press_event_t *kp) {
     }
 }
 
+static float x11_desktop_scale(LinuxShell *s) {
+    xcb_get_property_reply_t *r = xcb_get_property_reply(
+        s->xcb, xcb_get_property(s->xcb, 0, s->xroot, XCB_ATOM_RESOURCE_MANAGER, XCB_ATOM_STRING, 0u, 1u << 20), NULL);
+    if (!r) return 1.0f;
+    float scale = blood_linux_x11_scale(xcb_get_property_value(r), (uint64_t)xcb_get_property_value_length(r));
+    free(r);
+    return scale;
+}
+
 UI_LINUX_INTERNAL bool open_x11(LinuxShell *s) {
     int screen_num = 0;
     s->xcb = xcb_connect(NULL, &screen_num);
     if (!s->xcb || xcb_connection_has_error(s->xcb)) return false;
-    s->scale = 1.0f;
     const xcb_setup_t *setup = xcb_get_setup(s->xcb);
     if (!setup) return false;
     xcb_screen_iterator_t it = xcb_setup_roots_iterator(setup);
@@ -1020,6 +1028,7 @@ UI_LINUX_INTERNAL bool open_x11(LinuxShell *s) {
     xcb_screen_t *scr = it.data;
     if (!scr) return false;
     s->xroot = scr->root;
+    s->scale = x11_desktop_scale(s);
     s->xscr_w = scr->width_in_pixels;
     s->xscr_h = scr->height_in_pixels;
     s->x11_min_kc = setup->min_keycode;
@@ -1055,7 +1064,8 @@ UI_LINUX_INTERNAL bool open_x11(LinuxShell *s) {
     }
     vals[vi++] = ev_mask;
     s->xwin = xcb_generate_id(s->xcb);
-    xcb_create_window(s->xcb, XCB_COPY_FROM_PARENT, s->xwin, scr->root, 0, 0, (uint16_t)s->w_pt, (uint16_t)s->h_pt, 0,
+    float px_w = fminf(roundf((float)s->w_pt * s->scale), 65535.0f), px_h = fminf(roundf((float)s->h_pt * s->scale), 65535.0f);
+    xcb_create_window(s->xcb, XCB_COPY_FROM_PARENT, s->xwin, scr->root, 0, 0, (uint16_t)px_w, (uint16_t)px_h, 0,
                       XCB_WINDOW_CLASS_INPUT_OUTPUT, scr->root_visual, mask, vals);
     uint32_t tlen = (uint32_t)strlen(s->title);
     xcb_change_property(s->xcb, XCB_PROP_MODE_REPLACE, s->xwin, XCB_ATOM_WM_NAME, XCB_ATOM_STRING, 8, tlen, s->title);

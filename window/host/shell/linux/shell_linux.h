@@ -107,6 +107,7 @@ void blood_linux_script(uint32_t, uint32_t, uint32_t, uint32_t, HostEvent *);
 int32_t blood_linux_wayland_size(uint32_t, uint32_t, float, uint32_t, float, uint32_t *, uint32_t *, float *);
 uint32_t blood_linux_x11_size(uint32_t, uint32_t, float, uint32_t *, uint32_t *);
 void blood_linux_x11_hints(float, float, float, uint32_t *, uint64_t);
+float blood_linux_x11_scale(const uint8_t *, uint64_t);
 
 typedef struct LinuxShell {
     UiSurfaceKind kind;
