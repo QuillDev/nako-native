@@ -24,7 +24,7 @@ can be active per process. Its app thread survives Activity recreation.
    from the app workspace. First use builds FreeType and HarfBuzz in
    `NAKO_ANDROID_DEPS` (default: `~/.cache/nako-android-deps`). Package both
    libraries by including `PACKAGE_DIR/build/lib` as a `jniLibs` root.
-4. Include `android-view/src` as a Java source root and keep
+4. Include `platform/android/view/src` as a Java source root and keep
    `moe.quill.nativeui.BloodView` and its methods unrenamed if shrinking.
    Create `new BloodView(context, bytes -> { /* consume on main */ }, false)`
    and attach it as content. Call `view.send(bytes)` to queue input for

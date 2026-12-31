@@ -3,25 +3,25 @@ namespace android_host
 
 @export("blood_ui_set_ime_cursor") pub fn ime(id: u64, cursor: [ui.ImeCursor]) -> u64 needs { Native } {
     if id != HOST || cursor.len() == 0 { return 0 }
-    Native.secret(cursor[0].active == ui.IME_SECRET)
-    Native.field(cursor[0].active != 0)
+    android_surface.Native.secret(cursor[0].active == ui.IME_SECRET)
+    android_surface.Native.field(cursor[0].active != 0)
     1
 }
 @export("blood_ui_set_theme") pub fn theme(id: u64, light: u64) -> u64 needs { Native } {
     if id != HOST { return 0 }
-    Native.theme(light != 0)
+    android_surface.Native.theme(light != 0)
     1
 }
 @export("blood_ui_raise") pub fn raise(id: u64, _token: [u8]) -> u64 needs { Native } {
     if id != HOST { return 0 }
-    Native.raise()
+    android_surface.Native.raise()
     1
 }
 @export("blood_ui_clipboard_read") pub fn paste(id: u64, mut out: [u8]) -> u64 needs { Native } {
-    if id == HOST { Native.paste(mut out) } else { 0 }
+    if id == HOST { android_surface.Native.paste(mut out) } else { 0 }
 }
 @export("blood_ui_clipboard_write") pub fn copy(id: u64, text: [u8]) -> u64 needs { Native } {
-    if id == HOST && Native.copy(text) { 1 } else { 0 }
+    if id == HOST && android_surface.Native.copy(text) { 1 } else { 0 }
 }
 fn put(mut out: Vec<u8>, v: u64, bytes: u64) { for i in 0..bytes { out.push(((v >> (8 * i)) & 255).to_u8()) } }
 /// Little-endian counts and focus, then each changed node, each removed id and the text they point into.
@@ -42,7 +42,7 @@ fn put(mut out: Vec<u8>, v: u64, bytes: u64) { for i in 0..bytes { out.push(((v 
     }
     for gone in removed { put(mut out, gone, 8) }
     for b in text { out.push(b) }
-    if Native.tree(out.view_of()) { 1 } else { 0 }
+    if android_surface.Native.tree(out.view_of()) { 1 } else { 0 }
 }
 @export("blood_ui_window_state") pub fn window_state(_id: u64) -> u64 { 1 }
 @export("blood_ui_ui_scale") pub fn ui_scale(_id: u64) -> f32 { 1.0 }

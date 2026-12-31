@@ -1,13 +1,14 @@
-/// Android activity events, windows, text and presentation.
+/// Draws the kit in an Android window from Nako Platform.
 Package {
     name: "android_host"
-    ffi: Ffi { symbols: ["blood_ui_*", "ui_android_*", "ui_text_*", "ui_measure_*", "pthread_mutex_*", "pthread_cond_*", "ANativeWindow_acquire", "ANativeWindow_release", "clock_gettime", "realloc", "memmove", "memcpy"] }
+    ffi: Ffi { symbols: ["blood_ui_*", "ui_text_*", "ui_measure_*", "memcpy"] }
     deps: [
         Dep { name: "gfx" }
         Dep { name: "ui", allow_ffi: true }
         Dep { name: "host", allow_ffi: true }
         Dep { name: "paint" }
         Dep { name: "android", allow_ffi: true }
+        Dep { name: "android_surface", allow_ffi: true }
         Dep { name: "android_vulkan", allow_ffi: true }
         Dep { name: "vulkan", allow_ffi: true }
     ]
