@@ -1,0 +1,45 @@
+/// Shows the title of the tab the popup was opened on. The page asks the browser for it.
+namespace example.extension
+
+extern service Page { fn post(bytes: [u8]) = "native_post"; }
+
+enum Msg { Ask }
+struct State { title: str = "" }
+priv struct Window { runner: ui.app.Runner<ui.app.Main, Msg>, state: State = State {}, dark: bool = false }
+
+@export("native_open")
+pub fn open(_w: f32, _h: f32, _reduced: u32) -> u64 {
+    provide { nako.native.Window } { std.hot.box_new(Window { runner: ui.app.Runner.open<ui.app.Main, Msg>() }) }
+}
+
+@export("native_message")
+pub fn message(id: u64, data: [u8]) {
+    let title = std.text.from_utf8_lossy(data)
+    std.hot.with_box_mut<Window, ()>(id) { mut w => w.state.title = title.clone(); w.runner.invalidate_all() }
+}
+
+@export("native_turn")
+pub fn turn(id: u64, width: f32, height: f32, dark: u32) -> u32 {
+    provide { nako.native.Window, Page } {
+        std.hot.with_box_mut<Window, u32>(id) { mut w =>
+            if w.dark != (dark != 0) { w.dark = dark != 0; w.runner.invalidate_all() }
+            let night = w.dark
+            let running = w.runner.next(mut w.state,
+                { _, mut sh => sh.window(ui.app.MAIN, "Extension", width, height) },
+                { _, s, mut v => draw(s, mut v, night) },
+                { _, mut _s, move _msg, mut _cmds => Page.post(std.bytes.of_str("title")) })
+            if running { 1 } else { w.runner.close(); 0 }
+        }
+    }
+}
+
+priv fn draw(s: State, mut v: ui.View<Msg>, dark: bool) {
+    let page = ui.Color.from_rgb(if dark { 0x09090b } else { 0xfbfbfc }, 1.0)
+    let ink = ui.Color.from_rgb(if dark { 0xececef } else { 0x18181b }, 1.0)
+    let fill = ui.Color.from_rgb(if dark { 0x232327 } else { 0xe8e8ec }, 1.0)
+    let words = ui.Style { font: ui.Font.sized(14.0, 1), color: .Some(ink) }
+    v.col("root", ui.Box { h: .Fill, pad: ui.Insets.all(16.0), gap: 12.0, style: v.style(ui.Style { bg: .Some(page) }) }) { mut v =>
+        v.label_styled(if s.title.is_empty() { "Which tab is this?" } else { s.title }, v.style(words))
+        nako.ui.action(mut v, "ask", "Ask the browser", 32.0, ui.Style { bg: .Some(fill), radius: 16.0, pad: ui.Insets.xy(14.0, 0.0), ..words }, true, .Ask)
+    }
+}
