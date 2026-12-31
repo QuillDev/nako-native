@@ -34,7 +34,7 @@ pub fn key(e: input.Event) -> Option<input.Key> {
 pub fn shortcut(e: input.Event) -> Option<u32> {
     let .Key { code, .. } = e else { return .None }
     // kVK_ANSI_* in key-code order. Spaces are holes or punctuation.
-    let keys = "asdfhgzxcv bqweryt123465 97 80 ou ip lj k    nm"
+    let keys = "asdfhgzxcv bqweryt123465 97 80 ou ip lj k    nm   `"
     if code.to_u64() >= keys.len() { return .None }
     let c = keys.byte(code.to_u64())
     if c == 32 { .None } else { .Some(c.to_u32()) }
