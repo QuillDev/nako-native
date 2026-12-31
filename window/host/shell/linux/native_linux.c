@@ -1,4 +1,4 @@
-// Native surfaces and font handles stay in the shell. The renderer and scene live in linux_host.
+// Draws the kit in the windows Nako Platform opens. The renderer and scene live in linux_host.
 #define _GNU_SOURCE
 #include <math.h>
 #include <stdatomic.h>
@@ -9,6 +9,7 @@
 #include <sys/mman.h>
 #include <unistd.h>
 #include "measure_linux.h"
+#include "../../../../platform/window/shell/drawing.h"
 #if UI_LINUX_HAS_SHELL
 #include <xcb/xcb.h>
 #include <wayland-client.h>
@@ -51,6 +52,7 @@ struct UiGpu {
     bool software, ready;
     _Atomic bool exposed;
     uint32_t *pixels;
+    uint32_t last_quads, last_runs, last_strokes, last_images;
 };
 
 UiGpu *ui_gpu_create(const UiSurface *surface, uint32_t w, uint32_t h, float scale) {
@@ -176,6 +178,7 @@ uint64_t ui_gpu_render_scene(UiGpu *g, const TriInst *tris, uint32_t tn, const Q
     }
     if (!g->pixels) g->pixels = calloc((size_t)g->pw*g->ph, 4);
     if (!g->pixels) return 0;
+    g->last_quads = qn; g->last_runs = rn; g->last_strokes = sn; g->last_images = in;
     nako_linux_prefer_cpu(g->handle, prefer_cpu);
     uint32_t result = nako_linux_show(g->handle, (uintptr_t)g->text, g->w, g->h, g->scale, effective, light, side,
         quads, qn, tris, tn, icons, ic, runs, rn, bytes, len, strokes, sn, images, in, clips, cn, g->pixels, g->pw*g->ph);
@@ -193,7 +196,9 @@ uint64_t ui_gpu_renderer(const UiGpu *g) { return !g || !g->ready ? 0 : g->softw
 uint64_t blood_ui_renderers(void) { return UI_RENDER_CPU | (nako_linux_vulkan && nako_linux_vulkan() ? UI_RENDER_VULKAN : 0u); }
 uint64_t blood_ui_set_renderer(uint64_t kind) { prefer_cpu = kind == UI_RENDER_CPU; return 1; }
 bool ui_gpu_on_cpu(const UiGpu *g) { return g && g->software; }
-bool ui_gpu_post_next(UiGpu *g, UiLinuxPostPass fn, void *ctx) { (void)g; (void)fn; (void)ctx; return false; }
+void ui_gpu_print_last(const UiGpu *g) {
+    printf("  last frame: %u quads, %u text runs, %u strokes, %u images\n", g->last_quads, g->last_runs, g->last_strokes, g->last_images);
+}
 
 uint64_t ui_gpu_read_pixels(UiGpu *g, uint8_t *dst, uint64_t cap) {
     if (!g || !g->ready || g->surface.kind != UI_SURFACE_HEADLESS) return 0;
@@ -208,3 +213,140 @@ bool ui_gpu_save_png(UiGpu *g, const char *path) {
     return path && nako_linux_png && ui_gpu_read_pixels(g, NULL, 0) &&
         nako_linux_png(path, g->pixels, (uint64_t)g->pw*g->ph, g->pw, g->ph);
 }
+
+// The part of WindowHost that draws. Each call borrows the window from the shell.
+uint64_t blood_ui_capabilities(void) {
+    uint64_t caps = ui_shell_capabilities();
+    return caps ? caps | UI_CAP_TRIS : 0;
+}
+
+typedef struct {
+    const QuadInst *quads; const TriInst *tris; const IconRun *icons; const TextRun *runs; const uint8_t *text;
+    const StrokeInst *strokes; const ImageInst *images; const ClipRect *clips;
+    uint64_t text_len;
+    uint32_t qn, tn, ic, rn, sn, in, cn;
+    float side;
+} Scene;
+static uint32_t count(uint64_t n) { return n < UINT32_MAX ? (uint32_t)n : UINT32_MAX; }
+static uint64_t draw_scene(UiGpu *g, float scale, bool light, void *ctx) {
+    const Scene *s = ctx;
+    return ui_gpu_render_scene(g, s->tris, s->tn, s->quads, s->qn, s->icons, s->ic, s->runs, s->rn, s->text, s->text_len,
+        s->strokes, s->sn, s->images, s->in, s->clips, s->cn, s->side, scale, light);
+}
+uint64_t blood_ui_present_frame(
+    uint64_t host, const QuadInst *quads, uint64_t quad_count, const TriInst *tris, uint64_t tri_count,
+    const IconRun *icons, uint64_t icon_count, const TextRun *runs, uint64_t run_count,
+    const uint8_t *text, uint64_t text_len, const StrokeInst *strokes, uint64_t stroke_count,
+    const ImageInst *images, uint64_t image_count, const ClipRect *clips, uint64_t clip_count,
+    uint64_t flags, uint64_t sidebar_w_milli
+) {
+    Scene s = {
+        .quads = quads, .tris = tris, .icons = icons, .runs = runs, .text = text, .strokes = strokes, .images = images, .clips = clips,
+        .text_len = text_len, .qn = count(quad_count), .tn = count(tri_count), .ic = count(icon_count), .rn = count(run_count),
+        .sn = count(stroke_count), .in = count(image_count), .cn = count(clip_count), .side = (float)sidebar_w_milli / 256.0f,
+    };
+    return ui_shell_present(host, flags, draw_scene, &s);
+}
+
+typedef struct { const uint8_t *bytes, *family; uint64_t len, family_len, id; float size, *out; } TextCall;
+static uint64_t add_font(UiGpu *g, float scale, bool light, void *ctx) {
+    (void)scale; (void)light;
+    const TextCall *t = ctx;
+    return ui_gpu_register_face(g, (uint32_t)(t->id & 255u), t->bytes, t->len, (uint32_t)(t->id >> 8));
+}
+uint64_t blood_ui_font(uint64_t host, uint64_t face, const uint8_t *spec, uint64_t len, uint64_t weight) {
+    if (face > 255u) return 0;
+    TextCall t = { .bytes = spec, .len = len, .id = face | (weight > 3u ? 3u : weight) << 8 };
+    return ui_shell_with_drawing(host, add_font, &t);
+}
+static uint64_t measure(UiGpu *g, float scale, bool light, void *ctx) {
+    (void)light;
+    const TextCall *t = ctx;
+    *t->out = ui_text_measure(g->text, scale, t->bytes, t->len, t->size, (uint32_t)t->id, t->family, t->family_len);
+    return 1;
+}
+float blood_ui_measure_text(uint64_t host, const uint8_t *text, uint64_t len, float size, uint64_t weight, const uint8_t *family, uint64_t family_len) {
+    float width = 0;
+    TextCall t = { .bytes = text, .len = len, .size = size, .id = weight < UI_FACE_SLOTS ? weight : 0u, .family = family, .family_len = family_len, .out = &width };
+    ui_shell_with_drawing(host, measure, &t);
+    return width;
+}
+static uint64_t metrics(UiGpu *g, float scale, bool light, void *ctx) {
+    (void)scale; (void)light;
+    const TextCall *t = ctx;
+    float m[4] = { 0 };
+    if (!ui_text_font_metrics(g->text, t->size, (uint32_t)t->id, m)) return 0;
+    memcpy(t->out, m, sizeof m);
+    return 4;
+}
+uint64_t blood_ui_font_metrics(uint64_t host, float size, uint64_t face, float *out, uint64_t cap) {
+    if (!out || cap < 4u || face > UINT32_MAX) return 0;
+    TextCall t = { .size = size, .id = face, .out = out };
+    return ui_shell_with_drawing(host, metrics, &t);
+}
+// Linux has no native caret map, so the kit measures the line itself.
+uint64_t blood_ui_field_offsets(uint64_t host, const uint8_t *text, uint64_t len, float size, uint64_t face, const uint64_t *bytes, uint64_t n, float *out, uint64_t cap) {
+    (void)host; (void)text; (void)len; (void)size; (void)face; (void)bytes; (void)n; (void)out; (void)cap; return 0;
+}
+uint64_t blood_ui_font_features(uint64_t host, uint64_t face, const uint8_t *features, uint64_t len) { (void)host; (void)face; (void)features; (void)len; return 0; }
+
+typedef struct { const uint8_t *rgba; uint8_t *out; uint64_t id, len, w, h, x, y, right, bottom; } PictureCall;
+static uint64_t upload(UiGpu *g, float scale, bool light, void *ctx) {
+    (void)scale; (void)light;
+    const PictureCall *p = ctx;
+    return ui_gpu_upload_image(g, (uint32_t)p->id, p->rgba, p->len, (uint32_t)p->w, (uint32_t)p->h);
+}
+uint64_t blood_ui_image(uint64_t host, uint64_t id, const uint8_t *rgba, uint64_t len, uint64_t w, uint64_t h) {
+    if (id > UINT32_MAX || w > UINT32_MAX || h > UINT32_MAX) return 0;
+    PictureCall p = { .rgba = rgba, .id = id, .len = len, .w = w, .h = h };
+    return ui_shell_with_drawing(host, upload, &p);
+}
+static uint64_t release(UiGpu *g, float scale, bool light, void *ctx) {
+    (void)scale; (void)light;
+    ui_gpu_release_image(g, *(const uint32_t *)ctx);
+    return 1;
+}
+uint64_t blood_ui_image_release(uint64_t host, uint64_t id) {
+    if (!id || id > UINT32_MAX) return 0;
+    uint32_t image = (uint32_t)id;
+    return ui_shell_with_drawing(host, release, &image);
+}
+static uint64_t patch(UiGpu *g, float scale, bool light, void *ctx) {
+    (void)scale; (void)light;
+    const PictureCall *p = ctx;
+    return ui_gpu_patch(g, p->id, p->rgba, p->len, p->w, p->h, p->x, p->y, p->right, p->bottom);
+}
+uint64_t blood_ui_image_patch(uint64_t host, uint64_t id, const uint8_t *rgba, uint64_t len, uint64_t w, uint64_t h, uint64_t x, uint64_t y, uint64_t right, uint64_t bottom) {
+    PictureCall p = { .rgba = rgba, .id = id, .len = len, .w = w, .h = h, .x = x, .y = y, .right = right, .bottom = bottom };
+    return ui_shell_with_drawing(host, patch, &p);
+}
+static uint64_t save(UiGpu *g, float scale, bool light, void *ctx) { (void)scale; (void)light; return ui_gpu_save_png(g, ctx); }
+uint64_t blood_ui_screenshot(uint64_t host, const uint8_t *path, uint64_t len) {
+    char name[4096];
+    if (!path || !len || len >= sizeof(name) || memchr(path, 0, len)) return 0;
+    memcpy(name, path, len);
+    name[len] = 0;
+    return ui_shell_with_drawing(host, save, name);
+}
+static uint64_t read_back(UiGpu *g, float scale, bool light, void *ctx) {
+    (void)scale; (void)light;
+    const PictureCall *p = ctx;
+    return ui_gpu_read_pixels(g, p->out, p->len);
+}
+uint64_t blood_ui_read_pixels(uint64_t host, uint8_t *dst, uint64_t cap) {
+    PictureCall p = { .out = dst, .len = cap };
+    return ui_shell_with_drawing(host, read_back, &p);
+}
+static uint64_t drawn_by(UiGpu *g, float scale, bool light, void *ctx) { (void)scale; (void)light; (void)ctx; return ui_gpu_renderer(g); }
+uint64_t blood_ui_renderer(uint64_t host) { return ui_shell_with_drawing(host, drawn_by, NULL); }
+
+// Linux has none of these.
+uint64_t blood_ui_gpu_fence(uint64_t host, uint64_t token) { (void)host; (void)token; return 0; }
+uint64_t blood_ui_set_glass(uint64_t host, const GlassKnobs *knobs, uint64_t n) { (void)host; (void)knobs; (void)n; return 0; }
+uint64_t blood_ui_upload_external_pixels(uint64_t host, uint64_t slot, const uint8_t *pixels, uint64_t len, uint64_t w, uint64_t h, uint64_t row_bytes, uint64_t order) {
+    (void)host; (void)slot; (void)pixels; (void)len; (void)w; (void)h; (void)row_bytes; (void)order; return 0;
+}
+uint64_t blood_ui_clear_external_texture(uint64_t host, uint64_t slot) { (void)host; (void)slot; return 0; }
+uint64_t blood_ui_evict_icon(uint64_t host, const uint8_t *key, uint64_t len) { (void)host; (void)key; (void)len; return 0; }
+uint64_t blood_ui_reload_shaders(uint64_t host, const uint8_t *source, uint64_t len) { (void)host; (void)source; (void)len; return 0; }
+uint64_t blood_ui_shader_reload_status(uint64_t host, uint8_t *out, uint64_t cap) { (void)host; (void)out; (void)cap; return 0; }
