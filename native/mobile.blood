@@ -16,6 +16,10 @@ pub shareable service Mobile {
     fn hear(mut out: [u8]) -> i32;
     /// Opens the installer on a downloaded build of this app. 1 when it did.
     fn install(path: [u8]) -> i32;
+    /// Shows a notification: its key, title and body with a zero byte between them. It asks for permission and waits. 1 when it did.
+    fn alert(words: [u8]) -> i32;
+    /// Fills in the key of a notification that was tapped, and returns its size. 0 when none was.
+    fn tapped(mut key: [u8]) -> i32;
     /// Whether a box with more than one line has the keyboard.
     fn typing(on: i32) -> i32;
     /// Send finger drags as pointer moves and pinches as Control-wheel instead of scrolling.
@@ -42,6 +46,8 @@ pub layer Mobile.Absent: Mobile {
     fn microphone(_on: i32) -> i32 { 0 }
     fn hear(mut _out: [u8]) -> i32 { 0 }
     fn install(_path: [u8]) -> i32 { 0 }
+    fn alert(_words: [u8]) -> i32 { 0 }
+    fn tapped(mut _key: [u8]) -> i32 { 0 }
     fn typing(_on: i32) -> i32 { 0 }
     fn direct_touch(_on: i32) {}
     fn grip(_top: i32, _bottom: i32) {}
