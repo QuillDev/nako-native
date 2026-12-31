@@ -47,7 +47,7 @@ fn named(sym: u32) -> Option<input.Key> {
     }
 }
 
-/// Lowercase ASCII letter or digit for shortcut matching. Pass `win.native().0`
+/// Lowercase ASCII letter, digit or backquote for shortcut matching. Pass `win.native().0`
 /// while the window is live. Check phase and modifiers separately.
 pub fn shortcut(display: u64, e: input.Event) -> Option<u32> needs { Xkb } {
     let .Key { code, state, .. } = e else { return .None }
@@ -61,7 +61,7 @@ fn shortcut_in_group(state: u32, symbol: |u32| -> u32 from { symbol }) -> Option
     let group = state & 0x6000
     let base = symbol(group)
     if base >= 'A' && base <= 'Z' { return .Some(base - 'A' + 'a') }
-    if (base >= 'a' && base <= 'z') || (base >= '0' && base <= '9') { return .Some(base) }
+    if (base >= 'a' && base <= 'z') || (base >= '0' && base <= '9') || base == '`' { return .Some(base) }
     // AZERTY layouts put digits on the shifted level.
     let shifted = symbol(group | 1)
     if shifted >= '0' && shifted <= '9' { return .Some(shifted) }

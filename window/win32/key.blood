@@ -23,10 +23,12 @@ pub fn key(e: input.Event) -> Option<input.Key> {
     }
 }
 
-/// Lowercase ASCII letter or digit for shortcut matching. Check phase and modifiers separately.
+/// Lowercase ASCII letter, digit or backquote for shortcut matching. Check phase and modifiers separately.
 pub fn shortcut(e: input.Event) -> Option<u32> {
-    let .Key { code, .. } = e else { return .None }
+    let .Key { code, state, .. } = e else { return .None }
     if code >= 'A' && code <= 'Z' { return .Some(code - 'A' + 'a') }
     if code >= '0' && code <= '9' { return .Some(code) }
+    // The key left of 1, by its scan code, since its virtual key depends on the layout.
+    if (state >> 16) & 0x1ff == 0x29 { return .Some('`') }
     .None
 }

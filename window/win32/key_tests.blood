@@ -11,4 +11,8 @@ test "Windows copy and number shortcuts use lowercase letters and digits, never 
     assert shortcut(.Key { code: 'C', phase: .Down, action: 0x100, state: 1 }) == .Some('c')
     assert shortcut(.Key { code: '1', phase: .Down, action: 0x100, state: 1 }) == .Some('1')
     assert shortcut(.Text { scalar: 'C' }) == .None
+    // Left of 1 in a US layout and with an input method on, then a key beside Enter.
+    assert shortcut(.Key { code: 0xc0, phase: .Down, action: 0x100, state: 0x290001 }) == .Some('`')
+    assert shortcut(.Key { code: 0xe5, phase: .Up, action: 0x101, state: 0xc0290001 }) == .Some('`')
+    assert shortcut(.Key { code: 0xc0, phase: .Down, action: 0x100, state: 0x280001 }) == .None
 }

@@ -193,7 +193,7 @@ pub fn Window.shift(win: Window, e: input.Event) -> Option<bool> needs { Host } 
     .None
 }
 
-/// Lowercase ASCII letter or digit. Use Text for typing and key() for navigation.
+/// Lowercase ASCII letter, digit or backquote. Use Text for typing and key() for navigation.
 pub fn Window.shortcut(win: Window, e: input.Event) -> Option<u32> needs { Host } {
     if std.os.target() is .MacOs { return appkit.shortcut(e) }
     if std.os.target() is .Windows { return win32.shortcut(e) }
