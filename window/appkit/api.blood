@@ -97,6 +97,11 @@ pub extern service AppKit {
     @objc("characters") priv fn characters(event: Object) -> Option<Object>;
     @objc_class("NSString") priv fn string() -> Object;
     @objc("stringWithCharacters:length:") priv fn text(cls: Object, @ptr units: [u16], length: u64) -> Object;
+    @objc_class("NSPasteboard") priv fn pasteboard() -> Object;
+    @objc("generalPasteboard") priv fn general(cls: Object) -> Object;
+    @objc("clearContents") priv fn clear_board(board: Object) -> i64;
+    @objc("setString:forType:") priv fn set_string(board: Object, text: Object, kind: Object) -> u8;
+    @c_symbol("NSPasteboardTypeString") priv fn plain() -> std.ffi.Ptr<Object>;
     @objc("length") priv fn length(text: Object) -> u64;
     @objc("characterAtIndex:") priv fn unit(text: Object, index: u64) -> u16;
 }

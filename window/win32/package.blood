@@ -13,6 +13,7 @@ Package {
             "ClientToScreen", "GetCursorPos", "SetCursorPos", "ShowCursor"
             "LoadIconW", "SystemParametersInfoW", "MonitorFromPoint", "GetWindowRect", "AllowSetForegroundWindow"
             "CreateCompatibleDC", "DeleteDC", "CreateDIBSection", "SelectObject", "DeleteObject", "GdiFlush", "UpdateLayeredWindow", "DwmFlush"
+            "OpenClipboard", "CloseClipboard", "EmptyClipboard", "SetClipboardData", "GlobalAlloc", "GlobalLock", "GlobalUnlock", "GlobalFree"
             "malloc", "memcpy", "free"
         ]
         windows: Link { libs: ["kernel32", "user32", "gdi32", "dwmapi"] }

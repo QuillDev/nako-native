@@ -70,6 +70,14 @@ pub extern service Win {
     @target(os: "windows") fn gdi_flush() -> i32 = "GdiFlush";
     @target(os: "windows") fn layered(w: u64, screen: u64, at: u64, size: Point, from: u64, corner: Point, key: u32, mut mix: u32, how: u32) -> i32 = "UpdateLayeredWindow";
     @target(os: "windows") fn wait_screen() -> i32 = "DwmFlush";
+    @target(os: "windows") fn open_clipboard(w: u64) -> i32 = "OpenClipboard";
+    @target(os: "windows") fn close_clipboard() -> i32 = "CloseClipboard";
+    @target(os: "windows") fn empty_clipboard() -> i32 = "EmptyClipboard";
+    @target(os: "windows") fn put_clipboard(kind: u32, memory: u64) -> u64 = "SetClipboardData";
+    @target(os: "windows") fn global_alloc(how: u32, bytes: u64) -> u64 = "GlobalAlloc";
+    @target(os: "windows") fn global_lock(memory: u64) -> u64 = "GlobalLock";
+    @target(os: "windows") fn global_unlock(memory: u64) -> i32 = "GlobalUnlock";
+    @target(os: "windows") fn global_free(memory: u64) -> u64 = "GlobalFree";
     fn copy_pixels(to: u64, @ptr pixels: [u8], bytes: u64) -> u64 = "memcpy";
     fn malloc(bytes: u64) -> u64 = "malloc";
     fn copy(to: u64, @ptr name: [u16], bytes: u64) -> u64 = "memcpy";

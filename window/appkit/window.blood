@@ -100,6 +100,16 @@ pub fn Window.present_frame(mut win: Window, frame: gfx.Frame, mut resources: gf
     draw(mut win.renderer, win.layer, frame, mut resources, mut win.changes, mut surface, w, h)
 }
 
+/// Puts text on the clipboard.
+pub fn Window.put_text(_win: Window, text: str) -> bool needs { AppKit, std.Unsafe } {
+    let pool = AppKit.pool()
+    defer AppKit.drain(pool)
+    let board = AppKit.general(AppKit.pasteboard())
+    let units = std.utf16.utf8_to_utf16(text)
+    let _ = AppKit.clear_board(board)
+    AppKit.set_string(board, AppKit.text(AppKit.string(), units, units.len()), AppKit.plain().read()) != 0
+}
+
 /// Hides the pointer and leaves it where it is, or gives it back. Call it once for each change.
 pub fn Window.hold_pointer(mut win: Window, on: bool) -> bool needs { AppKit } {
     if AppKit.tie_pointer(if on { 0 } else { 1 }) != 0 { return false }
