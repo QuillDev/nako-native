@@ -1,8 +1,5 @@
 namespace android_host
 
-@repr(C, nopad) @derive(Copy)
-struct View { w: u32, h: u32, scale: f32 }
-
 /// The shell owns the native window reference. Only the app thread touches this box.
 linear struct Window {
     renderer: android_vulkan.Renderer
@@ -19,10 +16,10 @@ pub fn open(_w: u64, _h: u64, _title: [u8], _kind: u64) -> u64 {
         let z = std.simd.f16x2.splat(0.0)
         let blank = gfx.GlyphInst { pos: std.simd.f32x2.splat(0.0), size: z, uv_pos: z, uv_size: z, color: std.simd.f16x4.splat(0.0), clip_ix: 0 }
         let win = Window {
-            renderer: android_vulkan.Renderer.new(Native.transparent()), glyphs: Vec.filled(gfx.MOST_GLYPHS, blank),
+            renderer: android_vulkan.Renderer.new(android_surface.Native.transparent()), glyphs: Vec.filled(gfx.MOST_GLYPHS, blank),
             keys: Vec.filled(gfx.MOST_GLYPHS, 0), clips: Vec.filled(gfx.MOST_CLIPS, ui.engine.clip_rect(ui.Rect.new(0.0, 0.0, 0.0, 0.0)))
         }
-        win.renderer.prefer_cpu(locked { mut s => s.cpu })
+        win.renderer.prefer_cpu(android_surface.locked { mut s => s.cpu })
         let handle = match std.hot.try_box_new(move win) {
             .Ok(id) => id
             .Err(w) => { let Window { renderer, .. } = w; android_vulkan.Renderer.close(move renderer); return 0 }

@@ -7,19 +7,23 @@ Build native desktop, mobile, and WebAssembly apps in [Blood](https://github.com
 Nako Native pins four independent building blocks into one ready-to-use workspace:
 
 - **[Nako UI](https://github.com/QuillDev/nako-ui)** (`ui/`): shared controls, themes, and component gallery.
-- **[Nako Platform](https://github.com/QuillDev/nako-platform)** (`platform/`): files, audio, media playback, processes, and system tray services.
+- **[Nako Platform](https://github.com/QuillDev/nako-platform)** (`platform/`): windows, input, files, audio, media playback, processes, and system tray services.
 - **[Nako TLS](https://github.com/QuillDev/nako-tls)** (`tls/`): optional HTTPS, secure WebSockets and minisign verification.
 - **[Nako Renderer](https://github.com/QuillDev/nako-renderer)** (`renderer/`): GPU and CPU backends across Vulkan, Metal, WebGPU, Canvas 2D, and WebGL 2.
 
-`window/` owns the desktop and Android windows, input, event loops and the adapters that connect them to a drawing surface. The renderer never creates a window. For lower-level examples, see the Windows counter and gallery and the Android touch app in `examples/`.
+Each repository has one job:
+
+- **Nako Platform** handles everything specific to an operating system or browser: windows, input, the keyboard, the clipboard, files, sound and other device services.
+- **Nako Renderer** draws on whatever hardware is there.
+- **Nako Native** builds apps from those two for any target. It holds the app API, the build scripts and the code that joins a window to a renderer.
+
+Android and the standalone Windows and X11 windows are in `platform/window/`. The windows the UI kit opens on Windows, Linux and macOS are still here, in `window/host`, `window/appkit`, `mac-host` and `linux-host`, as is the browser host in `web-host`. They move next. For lower-level examples, see the Windows counter and gallery and the Android touch app in `examples/`.
 
 `nako.update` (`update/`) reads signed builds from a JSON release list or Git branch. Supply the release address, platform, key, expected signed name and install paths. Apps choose when to check, what to show and when to restart. Include `platform`, `tls` and `update` in the workspace.
 
 For TLS 1.3, add `Dep { name: "tls", source: .Blood, caps: [.Fs] }` to the app, copy `grants` from [workspace.blood](workspace.blood) and provide `tls.Unaudited` once at the root, outside `http.tls.Live`. Run `python3 tls/tls_check/check.py` for the loopback checks.
 
 On top of those, `nako.native` gives your app one clean API for Linux, macOS, Windows, Android, and browsers (WebAssembly).
-
-On Windows, `win32.Floating` presents premultiplied RGBA frames in a transparent always-on-top window. Use `desktop_scale` before opening, `track` for clicks and drags, `present` for each frame and `Floating.close` on the opening thread.
 
 ## Setup
 
@@ -74,11 +78,9 @@ Keep one `nako.native.Images {}` per window. `nako.native.decode_image(bytes)` r
 
 After each turn, call `images.step(mut window, mut scene)` with `nako.native.Window` provided. Use `images.wait_ms(limit)` for the runner’s idle timeout. Native playback follows visible textures. The browser host plays the original on a surface; set `allow_surface` to false to show the poster under an overlay. See [the gallery](gallery-wasm/window.blood).
 
-## Android keyboard
+## Android
 
-Compile `android-host/kotlin/KeyboardSurfaceView.kt` with the activity. Extend `nako.android.KeyboardSurfaceView` and pass the host event callback `(kind, mods, a, b)`. Set `secret` before `field` for password inputs, set `multiline` for a multiline editor and call `tapped()` after a tap moves the caret. Set `shiftForNewline = true` only if the editor uses Shift+Enter for line breaks.
-
-For Android's own Cut, Copy, Paste and Select all on held text fields, also compile `Fields.java` and `FieldMenu.java` from `android-view/src`. Pass what `ui_android_on_tree` receives to `Fields.apply` on the UI thread, then call `FieldMenu.moved()`. `Fingers.java` calls it and handles taps, scrolling, glides, swipes and pinches: pass it every touch event. Its `Host` picks whether a press lands at once or on lift. A field the app draws itself joins in with `View.describe_field`. `BloodView` in `android-view` already does this.
+`android-view` runs an app in Nako Platform's `BloodView`; see [its guide](android-view/README.md). An app with its own view uses `android-host` and the keyboard, field and touch classes in [platform/android/view](platform/android/view/README.md).
 
 ## Android window checks
 

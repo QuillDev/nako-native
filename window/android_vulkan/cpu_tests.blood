@@ -1,4 +1,4 @@
-namespace android
+namespace android_vulkan
 
 test "a see-through white is stored with its alpha multiplied after encoding" {
     let stored = stored_colors()
@@ -10,4 +10,9 @@ test "a see-through white is stored with its alpha multiplied after encoding" {
 
 test "an opaque window keeps its pixels" {
     assert blended([], 0x80bcbcbc) == 0x80bcbcbc
+}
+
+test "a translucent red pixel stays red in the native RGBA buffer" {
+    assert rgba(0x8080_0000) == 0x8000_0080
+    assert rgba(0xff18_498f) == 0xff8f_4918
 }
