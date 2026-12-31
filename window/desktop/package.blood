@@ -7,6 +7,7 @@ Package {
     deps: [
         Dep { name: "gfx" }
         Dep { name: "appkit", allow_ffi: true }
+        Dep { name: "appkit_metal", allow_ffi: true }
         Dep { name: "metal", allow_ffi: true }
         Dep { name: "paint" }
         Dep { name: "input" }

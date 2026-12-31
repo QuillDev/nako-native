@@ -1,7 +1,7 @@
 // Check the browser's events and accessibility layout against the pinned kit (LICENSE.blood).
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import * as abi from '../web-host/abi.js'
+import * as abi from '../platform/browser/abi.js'
 
 const SCALAR_LAYOUT = {
   u8: [1, 1], i8: [1, 1], bool: [1, 1],

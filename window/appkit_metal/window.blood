@@ -1,0 +1,52 @@
+namespace appkit_metal
+
+/// Open once from main. The renderer is chosen before the window shows.
+pub linear struct Window {
+    priv window: appkit.Window
+    /// None draws on the processor.
+    priv renderer: Option<gfx.Renderer>
+    priv changes: gfx.Changes = gfx.Changes.new()
+}
+
+pub fn Window.open(title: str, width: u32, height: u32) -> Window needs { std.Unsafe, appkit.AppKit, gfx.Driver, metal.Metal } fails { appkit.Unavailable } {
+    let layer = appkit.metal_layer()
+    let renderer: Option<gfx.Renderer> = if layer == 0 { .None } else { try gfx.Renderer.open(.Layer { layer }) }
+    if layer != 0 && renderer.is_none() { appkit.drop_layer(layer); layer = 0 }
+    let opened: Option<appkit.Window> = try appkit.Window.open(title, width, height, layer)
+    let .Some(window) = move opened else {
+        if move renderer is .Some(r) { gfx.Renderer.close(move r) }
+        fail appkit.Unavailable {}
+    }
+    Window { window: move window, renderer: move renderer }
+}
+
+pub fn Window.close(move win: Window) needs { appkit.AppKit, gfx.Driver, metal.Metal } {
+    let Window { window, renderer, .. } = win
+    if move renderer is .Some(r) { gfx.Renderer.close(move r) }
+    appkit.Window.close(move window)
+}
+
+pub fn Window.size(win: Window) -> Option<(u32, u32)> { win.window.size() }
+pub fn Window.scale(win: Window) -> f32 { win.window.scale() }
+pub fn Window.next(mut win: Window, wait: bool) -> Option<input.Event> needs { appkit.AppKit } { win.window.next(wait) }
+pub fn Window.hold_pointer(mut win: Window, on: bool) -> bool needs { appkit.AppKit } { win.window.hold_pointer(on) }
+pub fn Window.pointer_drift(mut win: Window) -> (f32, f32) { win.window.pointer_drift() }
+/// Puts text on the clipboard.
+pub fn Window.put_text(win: Window, text: str) -> bool needs { appkit.AppKit, std.Unsafe } { win.window.put_text(text) }
+pub fn Window.report(win: Window, detailed: bool = false) -> gfx.Report needs { gfx.Driver } {
+    if win.renderer is .Some(r) { r.report(detailed) } else { gfx.Report {} }
+}
+pub fn Window.wait(win: Window) -> gfx.Completion needs { gfx.Driver } { if win.renderer is .Some(r) { r.wait() } else { .Complete } }
+
+/// None means no frame was shown.
+pub fn Window.present(mut win: Window, frame: gfx.Frame, mut resources: gfx.Resources, mut surface: paint.Surface) -> Option<gfx.Backend> needs { appkit.AppKit, gfx.Driver, metal.Metal } {
+    let .Some((w, h)) = win.window.size() else { return .None }
+    if win.renderer.is_some() { return on_gpu(mut win.renderer, frame, mut resources, mut win.changes, mut surface, w, h) }
+    if resources.redraw(frame, mut win.changes, mut surface, w, h) && win.window.present(surface.pixels(), w, h) { .Some(.Cpu) } else { .None }
+}
+
+fn on_gpu(mut held: Option<gfx.Renderer>, frame: gfx.Frame, mut resources: gfx.Resources, mut changes: gfx.Changes, mut surface: paint.Surface, w: u32, h: u32) -> Option<gfx.Backend> needs { gfx.Driver, metal.Metal } {
+    let .Some(r) = move held else { held = .None; return .None }
+    defer held = .Some(move r)
+    metal.present_retained(mut r, frame, mut resources, mut changes, mut surface, w, h, true)
+}

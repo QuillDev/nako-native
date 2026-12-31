@@ -1,5 +1,6 @@
 import { openRenderer } from './renderer.js'
 import { createHost } from './host.js'
+import { createPresent } from './present.js'
 
 async function load(path) {
   const response = await fetch(new URL(path, import.meta.url))
@@ -62,8 +63,8 @@ export async function createWindow({
   }
   draw = await openRenderer(canvas, { redraw: () => host.redraw(), lost: fail, transparent, artwork: artwork && { ...artwork, wasm: () => wasm } })
   if (stopped) throw Error('The graphics stopped during startup.')
-  const host = createHost(canvas, typed, draw, () => wasm.memory, addFiles, wake, flush, input.signal)
-  const env = { ...host.imports, ...draw.artwork?.imports, ...(typeof imports === 'function' ? imports(module) : imports) }
+  const host = createHost(canvas, typed, () => wasm.memory, addFiles, wake, flush, input.signal)
+  const env = { ...host.imports, ...createPresent(draw, host, () => wasm.memory), ...draw.artwork?.imports, ...(typeof imports === 'function' ? imports(module) : imports) }
   // The kit also imports optional desktop operations. Never stub a missing app import.
   for (const { name } of WebAssembly.Module.imports(module)) {
     if (name.startsWith('blood_ui_')) env[name] ??= () => 0n
