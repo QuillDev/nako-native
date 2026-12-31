@@ -11,12 +11,12 @@ linear struct Drawing {
     last_window: bool = false
 }
 
-fn Host.drawing(h: Host) -> u64 needs { std.Unsafe, gfx.Driver } {
-    let old = h.read().drawing
+fn Host.drawing(h: Host) -> u64 needs { std.Unsafe, win_shell.Win, gfx.Driver } {
+    let old = h.look().drawing
     if old != 0 { return old }
     let d = Drawing { resources: gfx.Resources.new(), software: paint.Surface.new() }
     match std.hot.try_box_new<Drawing>(move d) {
-        .Ok(at) => { h.edit { mut s => s.drawing = at }; at }
+        .Ok(at) => { h.change { mut l => l.drawing = at }; at }
         .Err(own) => { Drawing.close(move own); 0 }
     }
 }
@@ -27,19 +27,19 @@ fn Drawing.close(move d: Drawing) needs { gfx.Driver } {
     if move window is .Some(r) { gfx.Renderer.close(move r) }
 }
 
-fn Host.lost_gpu(h: Host, mut d: Drawing) needs { std.Unsafe, Win, gfx.Driver } {
+fn Host.lost_gpu(h: Host, mut d: Drawing) needs { std.Unsafe, win_shell.Win, gfx.Driver } {
     if d.memory.take() is .Some(r) { gfx.Renderer.close(move r) }
     if d.window.take() is .Some(r) { gfx.Renderer.close(move r) }
-    let time = now()
-    h.edit { mut s => s.gpu = false; s.recovery.lost(time) }
+    let time = win_shell.now()
+    h.change { mut l => l.gpu = false; l.recovery.lost(time) }
 }
 
 /// Only drawing can retry a lost device. Uploads during backoff stay on the CPU.
-fn Host.try_gpu(h: Host, drawing: bool) -> bool needs { std.Unsafe, Win } {
-    let s = h.read()
+fn Host.try_gpu(h: Host, drawing: bool) -> bool needs { std.Unsafe, win_shell.Win } {
+    let s = h.look()
     if s.gpu { return true }
-    if !s.recovery.can_open(now(), drawing) { return false }
-    if asked_for_plain() { h.edit { mut s => s.recovery.disable() }; return false }
+    if !s.recovery.can_open(win_shell.now(), drawing) { return false }
+    if asked_for_plain() { h.change { mut l => l.recovery.disable() }; return false }
     true
 }
 
@@ -57,11 +57,11 @@ fn Drawing.send(mut d: Drawing) needs { gfx.Driver } fails { gfx.Lost } {
 }
 
 fn Host.pending(h: Host, token: u64) -> u64 needs { std.Unsafe, gfx.Driver } {
-    let s = h.read()
+    let s = h.look()
     if !s.gpu { return 0 }
     let d = std.hot.box_take<Drawing>(s.drawing)
     defer std.hot.box_put<Drawing>(s.drawing, move d)
-    if s.headless && d.memory is .Some(r) { return r.pending(token) }
+    if h.win().read().headless && d.memory is .Some(r) { return r.pending(token) }
     if token == 0 && !d.last_window { return 0 }
     if d.window is .Some(r) { r.pending(token) } else { 0 }
 }

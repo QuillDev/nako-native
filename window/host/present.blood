@@ -2,13 +2,13 @@
 namespace host
 
 /// The C host's settings for drawing without the graphics card.
-fn asked_for_plain() -> bool needs { Win } {
+fn asked_for_plain() -> bool needs { win_shell.Win } {
     let prefer = [0u16; 16]
-    let n = Win.setting(wide("BLOOD_UI_PREFER_WARP"), mut prefer, 16)
+    let n = win_shell.Win.setting(win_shell.wide("BLOOD_UI_PREFER_WARP"), mut prefer, 16)
     if n > 0 && n < 16 && prefer[0] != 0x30 { return true }
     // Unlike PREFER, FORCE requires a leading '1' in a short ANSI value.
     let force = [0u8; 8]
-    let bytes = Win.setting_bytes(c"BLOOD_UI_FORCE_WARP", mut force, 8)
+    let bytes = win_shell.Win.setting_bytes(c"BLOOD_UI_FORCE_WARP", mut force, 8)
     bytes > 0 && bytes < 8 && force[0] == 0x31
 }
 
@@ -16,19 +16,19 @@ fn asked_for_plain() -> bool needs { Win } {
 const TEXT_KEY: std.hot.BoxKey<Text> = std.hot.box_key<Text>()
 
 /// The box holding the window's text engine, opened the first time. 0 when Windows has no text to offer.
-fn Host.text_box(h: Host) -> u64 needs { std.Unsafe, Win, Words } {
-    let s = h.read()
-    if s.text != 0 { return s.text }
-    let .Some(t) = Text.open(s.full_scale()) else { return 0 }
+fn Host.text_box(h: Host) -> u64 needs { std.Unsafe, win_shell.Win, Words } {
+    let old = h.look().text
+    if old != 0 { return old }
+    let .Some(t) = Text.open(h.win().read().full_scale()) else { return 0 }
     let at = std.hot.box_new<Text>(move t)
-    h.edit { mut s => s.text = at }
+    h.change { mut l => l.text = at }
     at
 }
 
 /// Draws a frame with its text and icons. Returns the microseconds it took to hand over.
-fn Host.present(h: Host, move f: Frame, runs: [ui.engine.TextRun], icons: [ui.engine.IconRun], bytes: [u8], shown: bool) -> u64 needs { std.Unsafe, Win, gfx.Driver, Words } {
-    let from = now()
-    let light = h.read().light
+fn Host.present(h: Host, move f: Frame, runs: [ui.engine.TextRun], icons: [ui.engine.IconRun], bytes: [u8], shown: bool) -> u64 needs { std.Unsafe, win_shell.Win, gfx.Driver, Words } {
+    let from = win_shell.now()
+    let light = h.win().read().light
     let have = f.clips.len()
     let .Claimed(ticket) = std.hot.try_box_ticket<Text>(h.text_box(), TEXT_KEY) else { return 0 }
     // Opened in two steps. Matching on both at once would copy the whole engine, atlas and all.
@@ -48,12 +48,13 @@ fn Host.present(h: Host, move f: Frame, runs: [ui.engine.TextRun], icons: [ui.en
     }
     let drew = h.draw(move f, mut t, shown)
     std.hot.box_restore<Text>(move lease, move t)
-    if drew { (now() - from) / 1000 } else { 0 }
+    if drew { (win_shell.now() - from) / 1000 } else { 0 }
 }
 
-fn Host.draw(h: Host, move f: Frame, mut t: Text, shown: bool) -> bool needs { std.Unsafe, Win, gfx.Driver } {
-    let s = h.read()
-    if shown && Win.minimized(s.window) != 0 { return false }
+fn Host.draw(h: Host, move f: Frame, mut t: Text, shown: bool) -> bool needs { std.Unsafe, win_shell.Win, gfx.Driver } {
+    let s = h.win().read()
+    let l = h.look()
+    if shown && win_shell.Win.minimized(s.window) != 0 { return false }
     let (w, tall) = h.pixel_size()
     let steps = f.steps()
     let background = f.background(steps)
@@ -61,7 +62,7 @@ fn Host.draw(h: Host, move f: Frame, mut t: Text, shown: bool) -> bool needs { s
     let .Some(frame) = gfx.Frame.batched(f.w, f.h, f.scale, move f.quads.items, move f.tris.items,
         move f.strokes.items, move f.glyphs.items, move f.images.items, move f.clips, move steps) else { return false }
     if background is .Some(rgb) { frame.clear(rgb) }
-    else if !shown || s.solid == .Yes { frame.clear(0x161618) }
+    else if !shown || l.solid == .Yes { frame.clear(0x161618) }
     let at = h.drawing()
     if at == 0 { return false }
     let d = std.hot.box_take<Drawing>(at)
@@ -78,7 +79,7 @@ fn Host.draw(h: Host, move f: Frame, mut t: Text, shown: bool) -> bool needs { s
     if h.try_gpu(true) {
         let result = try h.draw_gpu(mut d, frame, shown, w, tall)
         if result is .Ok(drew) {
-            if !s.gpu || (drew && s.recovery.recovering()) { h.edit { mut s => s.gpu = true; if drew { s.recovery.presented() } } }
+            if !l.gpu || (drew && l.recovery.recovering()) { h.change { mut l => l.gpu = true; if drew { l.recovery.presented() } } }
             if drew { d.software.reset() }
             return drew
         }
@@ -87,14 +88,15 @@ fn Host.draw(h: Host, move f: Frame, mut t: Text, shown: bool) -> bool needs { s
     if !d.resources.redraw(frame, mut d.changes, mut d.software, w, tall) { return false }
     let n = d.software.pixels().len() * 4
     if d.capture.len() != n { d.capture = Vec.zeroed_u8(n) }
-    let _ = Win.read_pixels(mut d.capture, d.software.pixels(), n)
-    h.edit { mut s => s.capture_w = w; s.capture_h = tall }
-    !shown || h.show(w, tall, d.capture)
+    let _ = win_shell.Win.read_pixels(mut d.capture, d.software.pixels(), n)
+    h.win().edit { mut s => s.capture_w = w; s.capture_h = tall }
+    !shown || h.win().show(w, tall, d.capture)
 }
 
-fn Host.draw_gpu(h: Host, mut d: Drawing, frame: gfx.Frame, shown: bool, w: u32, tall: u32) -> bool needs { std.Unsafe, Win, gfx.Driver } fails { gfx.Lost } {
-    let s = h.read()
-    if !shown || s.solid != .Yes {
+fn Host.draw_gpu(h: Host, mut d: Drawing, frame: gfx.Frame, shown: bool, w: u32, tall: u32) -> bool needs { std.Unsafe, win_shell.Win, gfx.Driver } fails { gfx.Lost } {
+    let s = h.win().read()
+    let solid = h.look().solid
+    if !shown || solid != .Yes {
         sync(mut d.window, d.resources)?
         let .Some(ok) = gfx.show(mut d.memory, .Memory, frame, mut d.resources, w, tall) else { fail gfx.Lost {} }
         if !ok { return false }
@@ -102,50 +104,52 @@ fn Host.draw_gpu(h: Host, mut d: Drawing, frame: gfx.Frame, shown: bool, w: u32,
         // A headless window never needs to blit. Don't wait for frames nobody reads.
         if s.headless {
             d.capture = []
-            h.edit { mut s => s.capture_w = w; s.capture_h = tall }
+            h.win().edit { mut s => s.capture_w = w; s.capture_h = tall }
             return true
         }
         // The first visible frame decides how this window presents. An opaque preview
         // must not replace an earlier offscreen capture of the same size.
-        let preview = shown && s.solid == .Unknown
+        let preview = shown && solid == .Unknown
         let n = w.to_u64() * tall.to_u64() * 4
         let pixels = if preview || d.capture.len() != n { Vec.zeroed_u8(n) } else { std.mem.replace(mut d.capture, []) }
         let .Some(r) = d.memory else { fail gfx.Lost {} }
         let .Ready(count) = r.readback(mut pixels)? else { fail gfx.Lost {} }
         if count != n { fail gfx.Lost {} }
-        if !preview || !opaque(pixels) {
+        if !preview || !win_shell.opaque(pixels) {
             d.capture = move pixels
-            h.edit { mut s => if preview { s.solid = .No }; s.capture_w = w; s.capture_h = tall }
-            return !shown || h.show(w, tall, d.capture)
+            if preview { h.change { mut l => l.solid = .No } }
+            h.win().edit { mut s => s.capture_w = w; s.capture_h = tall }
+            return !shown || h.win().show(w, tall, d.capture)
         }
-        h.edit { mut s => s.solid = .Yes }
+        h.change { mut l => l.solid = .Yes }
         if d.memory.take() is .Some(old) { gfx.Renderer.close(move old) }
     }
     sync(mut d.memory, d.resources)?
-    let target = gfx.Target.Win32 { instance: Win.program(0), window: s.window }
+    let target = gfx.Target.Win32 { instance: win_shell.Win.program(0), window: s.window }
     let .Some(drew) = gfx.show(mut d.window, target, frame, mut d.resources, w, tall) else { fail gfx.Lost {} }
     d.last_window = true
     if !drew { return false }
     // Once the swapchain takes over, WM_PAINT mustn't replay the last software frame.
     if s.canvas.at != 0 {
-        h.edit { mut s => s.canvas = Canvas {} }
+        h.win().edit { mut s => s.canvas = win_shell.Canvas {} }
         s.canvas.drop()
     }
     true
 }
 
 /// The size of the drawing in pixels, wide then tall.
-fn Host.pixel_size(h: Host) -> (u32, u32) needs { std.Unsafe, Win } {
-    let s = h.read()
-    let r = Rect {}
-    if s.window != 0 && Win.client_rect(s.window, mut r) != 0 && r.right > 0 && r.bottom > 0 { return (r.right.to_u32(), r.bottom.to_u32()) }
+fn Host.pixel_size(h: Host) -> (u32, u32) needs { std.Unsafe, win_shell.Win } {
+    let s = h.win().read()
+    let r = win_shell.Rect {}
+    if s.window != 0 && win_shell.Win.client_rect(s.window, mut r) != 0 && r.right > 0 && r.bottom > 0 { return (r.right.to_u32(), r.bottom.to_u32()) }
     s.scaled_size()
 }
-fn Host.pixels(h: Host, w: u32, tall: u32, mut out: [u8]) -> u64 needs { std.Unsafe, Win, gfx.Driver } {
-    let s = h.read()
-    if s.drawing == 0 || s.capture_w != w || s.capture_h != tall { return 0 }
-    let d = std.hot.box_take<Drawing>(s.drawing)
-    defer std.hot.box_put<Drawing>(s.drawing, move d)
+fn Host.pixels(h: Host, w: u32, tall: u32, mut out: [u8]) -> u64 needs { std.Unsafe, win_shell.Win, gfx.Driver } {
+    let s = h.win().read()
+    let at = h.look().drawing
+    if at == 0 || s.capture_w != w || s.capture_h != tall { return 0 }
+    let d = std.hot.box_take<Drawing>(at)
+    defer std.hot.box_put<Drawing>(at, move d)
     if s.headless && d.memory is .Some(r) {
         let result = try r.readback(mut out)
         if result is .Err(_) { h.lost_gpu(mut d); return 0 }
@@ -156,24 +160,24 @@ fn Host.pixels(h: Host, w: u32, tall: u32, mut out: [u8]) -> u64 needs { std.Uns
     std.slice.copy_bytes(mut out, d.capture)
 }
 
-fn Host.save(h: Host, path: str) -> bool needs { std.Unsafe, Win, gfx.Driver } {
+fn Host.save(h: Host, path: str) -> bool needs { std.Unsafe, win_shell.Win, gfx.Driver } {
     let (w, tall) = h.pixel_size()
     let n = w.to_u64() * tall.to_u64() * 4
     let pixels: Vec<u8> = Vec.zeroed_u8(n)
     if h.pixels(w, tall, mut pixels) != n { return false }
     gfx.swap_rb(mut pixels, n)
     let file = image.png_encode(image.Image { w: w, h: tall, pixels: move pixels }) ?? return false
-    let f = Win.create_file(wide(path), 0x4000_0000, 0, 0, 2, 0x80, 0)
+    let f = win_shell.Win.create_file(win_shell.wide(path), 0x4000_0000, 0, 0, 2, 0x80, 0)
     if f == 0xffff_ffff_ffff_ffff { return false }
     let wrote: u32 = 0
-    let ok = Win.write_file(f, file, file.len().to_u32(), mut wrote, 0) != 0 && wrote.to_u64() == file.len()
-    let _ = Win.close_handle(f)
+    let ok = win_shell.Win.write_file(f, file, file.len().to_u32(), mut wrote, 0) != 0 && wrote.to_u64() == file.len()
+    let _ = win_shell.Win.close_handle(f)
     ok
 }
 
 /// Store tight red-first pixels regardless of the caller's row padding and colour order.
-fn Host.upload(h: Host, slot: u64, pixels: [u8], w: u64, tall: u64, rows: u64, blue: bool) -> bool needs { std.Unsafe, Win, gfx.Driver } {
-    if w == 0 || tall == 0 || w > BIGGEST.to_u64() || tall > BIGGEST.to_u64() || rows < w * 4 || pixels.len() < rows * (tall - 1) + w * 4 { return false }
+fn Host.upload(h: Host, slot: u64, pixels: [u8], w: u64, tall: u64, rows: u64, blue: bool) -> bool needs { std.Unsafe, win_shell.Win, gfx.Driver } {
+    if w == 0 || tall == 0 || w > win_shell.BIGGEST.to_u64() || tall > win_shell.BIGGEST.to_u64() || rows < w * 4 || pixels.len() < rows * (tall - 1) + w * 4 { return false }
     let px: Vec<u8> = Vec.with_capacity(w * tall * 4)
     for y in 0..tall { px.push_bytes(pixels[y * rows..y * rows + w * 4]) }
     if blue { gfx.swap_rb(mut px, w * tall * 4) }
@@ -181,12 +185,12 @@ fn Host.upload(h: Host, slot: u64, pixels: [u8], w: u64, tall: u64, rows: u64, b
     if at == 0 { return false }
     let d = std.hot.box_take<Drawing>(at)
     defer std.hot.box_put<Drawing>(at, move d)
-    if !h.read().gpu && h.try_gpu(false) {
+    if !h.look().gpu && h.try_gpu(false) {
         // Before the first frame the window's opacity is still unknown.
         let opened = try gfx.Renderer.open(.Memory)
         if move opened is .Ok(r) {
             if std.mem.replace(mut d.memory, .Some(move r)) is .Some(old) { gfx.Renderer.close(move old) }
-            h.edit { mut s => s.gpu = true }
+            h.change { mut l => l.gpu = true }
         } else { h.lost_gpu(mut d) }
     }
     let next = paint.Bitmap { w, h: tall, px: move px }
@@ -201,15 +205,15 @@ fn Host.upload(h: Host, slot: u64, pixels: [u8], w: u64, tall: u64, rows: u64, b
 }
 /// The first free place, counting from 1. Reserved slots survive a lost card.
 fn Host.free_picture(h: Host) -> u64 needs { std.Unsafe } {
-    let at = h.read().drawing
+    let at = h.look().drawing
     if at == 0 { return 1 }
     let d = std.hot.box_take<Drawing>(at)
     defer std.hot.box_put<Drawing>(at, move d)
     for i in 0..PICTURES { if d.resources.pictures()[i].w == 0 { return i + 1 } }
     0
 }
-fn Host.forget(h: Host, slot: u64) -> bool needs { std.Unsafe, Win, gfx.Driver } {
-    let s = h.read()
+fn Host.forget(h: Host, slot: u64) -> bool needs { std.Unsafe, win_shell.Win, gfx.Driver } {
+    let s = h.look()
     if s.drawing == 0 { return true }
     let d = std.hot.box_take<Drawing>(s.drawing)
     defer std.hot.box_put<Drawing>(s.drawing, move d)

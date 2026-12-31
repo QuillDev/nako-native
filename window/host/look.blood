@@ -1,0 +1,62 @@
+/// What drawing remembers about a window. The shell holds its address and says when to free it.
+namespace host
+
+/// Whether the window hides everything behind it. Decided by its first frame.
+@repr(u32) @derive(Copy, Eq)
+enum Solid { Unknown, Yes, No }
+
+@repr(C) @derive(Copy)
+struct Look {
+    /// The renderers, retained resources and last readable pixels.
+    drawing: u64 = 0
+    /// The text engine, in a box, opened the first time text is measured or drawn.
+    text: u64 = 0
+    gpu: bool = false
+    solid: Solid = Solid.Unknown
+    recovery: recovery.Policy = recovery.Policy.new()
+}
+
+@derive(Copy)
+struct Host { at: u64 }
+
+fn Host.win(h: Host) -> win_shell.Host { win_shell.Host { at: h.at } }
+/// Marks the window as in use. Leave it after.
+fn begin(host: u64) -> Option<Host> needs { win_shell.Win } { if win_shell.enter(host) is .Some(w) { .Some(Host { at: w.at }) } else { .None } }
+
+fn Host.look(h: Host) -> Look needs { std.Unsafe } {
+    let s = h.win().read()
+    if s.drawing != 0 { return std.ffi.Ptr.from_raw<Look>(s.drawing).read() }
+    Look { solid: if s.layered { Solid.No } else { Solid.Unknown } }
+}
+/// `f` must not call anything that changes the look itself.
+fn Host.change(h: Host, f: (mut Look) -> ()) needs { std.Unsafe, win_shell.Win } {
+    let l = h.look()
+    f(mut l)
+    let at = h.win().read().drawing
+    if at == 0 {
+        at = win_shell.Win.calloc(1, std.mem.size_of<Look>())
+        assert at != 0
+        h.win().edit { mut s => s.drawing = at }
+    }
+    std.ffi.MutPtr.from_raw<Look>(at).write(l)
+}
+
+@target(os: "windows")
+@export("blood_ui_close_drawing")
+pub fn close_drawing(host: u64, path: [u8]) {
+    provide { std.Unsafe } { provide { win_shell.Win, Words, Graphics } {
+        let h = Host { at: host }
+        let at = h.win().read().drawing
+        if at == 0 { return }
+        if path.len() != 0 { let _ = h.save(std.text.from_utf8_lossy(path)) }
+        // Reading back the final frame can lose the device.
+        let l = h.look()
+        if l.drawing != 0 { Drawing.close(std.hot.box_into_inner<Drawing>(l.drawing)) }
+        if l.text != 0 {
+            let t = std.hot.box_into_inner<Text>(l.text)
+            t.close()
+        }
+        h.win().edit { mut s => s.drawing = 0 }
+        win_shell.Win.release(at)
+    } }
+}
