@@ -3,13 +3,15 @@ namespace nako.native
 /// `key` is returned on click. Leave it empty for a notification without an action.
 pub struct Alert { pub key: str, pub title: str, pub body: str }
 
+/// Who alerts come from. Windows shows the name and the PNG at `icon`, and files them under `id`, which has to be unique to the app.
+pub struct AlertApp { pub id: str, pub name: str, pub icon: str }
+
 pub enum Delivery { Shown, Failed, Clicked { key: str, token: str } }
 
-pub fn supports_alerts(phone: bool) -> bool { nako.platform.supports_alerts(phone) }
-
 /// `describe` keeps the caller's payload on its channel. A notification without a key reports Shown instead of a later click.
-pub fn answer_alerts<T: std.Portable>(app: str, asks: std.sync.Channel<T>, describe: |T| -> Alert, notify: |move Delivery| -> ()) needs { Mobile, std.sys.Process } {
-    nako.platform.answer_alerts(app, mobile(), asks, { item =>
+pub fn answer_alerts<T: std.Portable>(app: AlertApp, asks: std.sync.Channel<T>, describe: |T| -> Alert, notify: |move Delivery| -> ()) needs { Mobile, AlertHost, std.sys.Process } {
+    if mobile() { answer_phone(asks, describe, notify); return }
+    nako.platform.answer_alerts(nako.platform.AlertApp { id: app.id.clone(), name: app.name.clone(), icon: app.icon.clone() }, asks, { item =>
         let Alert { key, title, body } = describe(item)
         nako.platform.Alert { key, title, body }
     }) { move result =>
@@ -18,5 +20,23 @@ pub fn answer_alerts<T: std.Portable>(app: str, asks: std.sync.Channel<T>, descr
             .Shown => Delivery.Shown,
             .Failed => Delivery.Failed,
         })
+    }
+}
+
+/// How often to look for a tapped alert.
+priv const TAPS_NS: u64 = 500_000_000
+
+priv fn answer_phone<T: std.Portable>(asks: std.sync.Channel<T>, describe: |T| -> Alert, notify: |move Delivery| -> ()) needs { Mobile } {
+    let key: Vec<u8> = Vec.zeroed_u8(512)
+    loop {
+        match asks.recv_timeout(TAPS_NS) {
+            .Ok(item) => {
+                let alert = describe(item)
+                if Mobile.alert(std.bytes.of_str("${alert.key}\0${alert.title}\0${alert.body}")) != 1 { notify(Delivery.Failed) } else if alert.key.len() == 0 { notify(Delivery.Shown) }
+            },
+            .Err(why) => if why is .Closed { return },
+        }
+        let n = Mobile.tapped(mut key)
+        if n > 0 { notify(Delivery.Clicked { key: std.text.from_utf8_lossy(key[0..n.to_u64()]), token: "" }) }
     }
 }
