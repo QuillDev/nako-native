@@ -101,6 +101,24 @@ pub fn Window.pointer_drift(win: Window) -> (f32, f32) needs { Win } {
     ((now.x - p.x).to_f32(), (now.y - p.y).to_f32())
 }
 
+/// Puts text on the clipboard.
+pub fn Window.put_text(win: Window, text: str) -> bool needs { Win } {
+    let units = wide(text)
+    let memory = Win.global_alloc(2, units.len() * 2)
+    let at = Win.global_lock(memory)
+    if at == 0 { let _ = Win.global_free(memory); return false }
+    let _ = Win.copy(at, units, units.len() * 2)
+    let _ = Win.global_unlock(memory)
+    let kept = false
+    if Win.open_clipboard(win.handle) != 0 {
+        kept = Win.empty_clipboard() != 0 && Win.put_clipboard(13, memory) != 0
+        let _ = Win.close_clipboard()
+    }
+    // Windows owns the memory once it takes it.
+    if !kept { let _ = Win.global_free(memory) }
+    kept
+}
+
 /// Borrow the module and window handles for a native graphics surface.
 pub fn Window.native(win: Window) -> (u64, u64) { (win.instance, win.handle) }
 

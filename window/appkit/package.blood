@@ -30,6 +30,7 @@ Package {
             "kCGColorSpaceSRGB", "CGColorSpaceCreateWithName", "CFDataCreate", "CGDataProviderCreateWithCFData"
             "CGImageCreate", "CFRelease"
             "CGAssociateMouseAndMouseCursorPosition", "NSCursor", "hide", "unhide"
+            "NSPasteboard", "generalPasteboard", "clearContents", "setString:forType:", "NSPasteboardTypeString"
         ]
     }
 }

@@ -161,6 +161,20 @@ fn Native.pointer_drift(mut n: Native) -> (f32, f32) needs { Host } {
     }
 }
 
+/// Puts text on the clipboard, and says whether it is there now. Linux isn't supported yet.
+pub fn Window.put_text(mut win: Window, text: str) -> bool needs { Host, std.Unsafe } { win.native.put_text(text) }
+fn Native.put_text(mut n: Native, text: str) -> bool needs { Host, std.Unsafe } {
+    match move n {
+        .Windows(w) => { let ok = if std.os.target() is .Windows { w.put_text(text) } else { false }; n = .Windows(move w); ok }
+        .Mac { window, shelf, surface } => {
+            let ok = if std.os.target() is .MacOs { window.put_text(text) } else { false }
+            n = .Mac { window: move window, shelf: move shelf, surface: move surface }
+            ok
+        }
+        .X11 { window, keyboard } => { n = .X11 { window: move window, keyboard: move keyboard }; false }
+    }
+}
+
 /// Resolve a named key while handling a Key event from this window.
 pub fn Window.key(win: Window, e: input.Event) -> Option<input.Key> needs { Host } {
     if std.os.target() is .MacOs { return appkit.key(e) }
