@@ -37,7 +37,7 @@ struct Spot {
 struct Layer { left: i32, top: i32, w: u64, h: u64, cover: Vec<f32>, ink: [f32; 4] }
 
 struct Text {
-    z: Zone
+    z: win_shell.Zone
     factory: u64
     fonts: u64
     analyzer: u64
@@ -74,32 +74,25 @@ struct Text {
 }
 
 /// Calls a COM object's method by its place in the interface.
-fn com(object: u64, slot: u64, a: u64 = 0, b: u64 = 0, c: u64 = 0, d: u64 = 0, e: u64 = 0, g: u64 = 0, h: u64 = 0, i: u64 = 0, j: u64 = 0, k: u64 = 0, l: u64 = 0) -> i32 needs { std.Unsafe, Win } {
-    call(peek64(peek64(object) + slot * 8), object, a, b, c, d, e, g, h, i, j, k, l)
+fn com(object: u64, slot: u64, a: u64 = 0, b: u64 = 0, c: u64 = 0, d: u64 = 0, e: u64 = 0, g: u64 = 0, h: u64 = 0, i: u64 = 0, j: u64 = 0, k: u64 = 0, l: u64 = 0) -> i32 needs { std.Unsafe, win_shell.Win } {
+    win_shell.call(win_shell.peek64(win_shell.peek64(object) + slot * 8), object, a, b, c, d, e, g, h, i, j, k, l)
 }
-fn let_go(object: u64) needs { std.Unsafe, Win } { if object != 0 { let _ = com(object, 2) } }
+fn let_go(object: u64) needs { std.Unsafe, win_shell.Win } { if object != 0 { let _ = com(object, 2) } }
 
-/// A zero-ended UTF-16 string in the zone.
-fn Zone.wide(mut z: Zone, units: [u16]) -> u64 needs { std.Unsafe } {
-    let at = z.zeros(units.len() * 2 + 2)
-    put<u16>(at, units)
-    at
-}
-
-fn Text.open(scale: f32) -> Option<Text> needs { std.Unsafe, Win, Words } {
-    let make = Win.symbol(Win.library(c"dwrite.dll", 0, 0x800), c"DWriteCreateFactory")
+fn Text.open(scale: f32) -> Option<Text> needs { std.Unsafe, win_shell.Win, Words } {
+    let make = win_shell.Win.symbol(win_shell.Win.library(c"dwrite.dll", 0, 0x800), c"DWriteCreateFactory")
     if make == 0 { return .None }
-    let z = Zone.new(16_384)
+    let z = win_shell.Zone.new(16_384)
     if z.base == 0 { return .None }
     let out = z.zeros(32)
-    if call(make, 0, z.many(FACTORY), out) < 0 { return .None }
-    let factory = peek64(out)
+    if win_shell.call(make, 0, z.many(FACTORY), out) < 0 { return .None }
+    let factory = win_shell.peek64(out)
     if com(factory, 3, out + 8, 0) < 0 || com(factory, 21, out + 16) < 0 || com(factory, 26, out + 24) < 0 { return .None }
     let (words, scripts) = new_words()
     let t = Text {
-        factory: factory, fonts: peek64(out + 8), analyzer: peek64(out + 16), fallback: peek64(out + 24), words: words, scripts: scripts
+        factory: factory, fonts: win_shell.peek64(out + 8), analyzer: win_shell.peek64(out + 16), fallback: win_shell.peek64(out + 24), words: words, scripts: scripts
         z: move z, scale: scale, faces: Vec.from_fn<Face>(FACES) { _ => Face {} }, spots: [Spot {}], found: std.Map.new(), lines: [], table: Vec.filled(TABLE, 0)
-        atlas: Vec.zeroed_u8(ATLAS * ATLAS), colors: Vec.zeroed_u8(COLORS * COLORS * 4), picture: Win.calloc(LETTER * LETTER, 3)
+        atlas: Vec.zeroed_u8(ATLAS * ATLAS), colors: Vec.zeroed_u8(COLORS * COLORS * 4), picture: win_shell.Win.calloc(LETTER * LETTER, 3)
     }
     let kinds: [(u64, str, str, u64); 8] = [
         (0, "Segoe UI", "Arial", 400), (1, "Segoe UI", "Arial", 500), (2, "Segoe UI", "Arial", 600), (3, "Segoe UI", "Arial", 700)
@@ -119,15 +112,15 @@ fn Text.open(scale: f32) -> Option<Text> needs { std.Unsafe, Win, Words } {
     .Some(t)
 }
 
-fn Text.close(mut t: Text) needs { std.Unsafe, Win } {
+fn Text.close(mut t: Text) needs { std.Unsafe, win_shell.Win } {
     for f in t.faces { let_go(f.face); let_go(f.fonts) }
     for f in t.known { let_go(f) }
     for o in [t.fallback, t.analyzer, t.fonts, t.factory] { let_go(o) }
-    for m in [t.words, t.room, t.picture, t.z.base] { Win.release(m) }
+    for m in [t.words, t.room, t.picture, t.z.base] { win_shell.Win.release(m) }
 }
 
 /// Starts the atlas over at the start of a frame when it has filled up or the scale changed.
-fn Text.start(mut t: Text, scale: f32) needs { std.Unsafe, Win } {
+fn Text.start(mut t: Text, scale: f32) needs { std.Unsafe, win_shell.Win } {
     if !t.full && t.scale == scale { return }
     t.scale = scale
     t.full = false
@@ -148,46 +141,46 @@ fn Text.start(mut t: Text, scale: f32) needs { std.Unsafe, Win } {
     t.color_row = 0
 }
 
-fn Text.measure_face(mut t: Text, face: u64) -> Metrics needs { std.Unsafe, Win } {
+fn Text.measure_face(mut t: Text, face: u64) -> Metrics needs { std.Unsafe, win_shell.Win } {
     t.z.used = 0
     let at = t.z.zeros(24)
     let _ = com(face, 8, at)
     let p = std.ffi.Ptr.from_raw<u16>(at)
-    let gap = low(p.read_at(3).to_u64())
+    let gap = win_shell.low(p.read_at(3).to_u64())
     let unit = p.read_at(0)
     Metrics { unit: if unit == 0 { 2048.0 } else { unit.to_f32() }, up: p.read_at(1).to_f32(), down: p.read_at(2).to_f32(), gap: std.num.max(gap, 0).to_f32(), cap: p.read_at(4).to_f32() }
 }
 
 /// The font in a family closest to a weight.
-fn Text.pick(mut t: Text, family: u64, weight: u64) -> u64 needs { std.Unsafe, Win } {
+fn Text.pick(mut t: Text, family: u64, weight: u64) -> u64 needs { std.Unsafe, win_shell.Win } {
     let out = t.z.zeros(16)
     if com(family, 7, weight, 5, 0, out) < 0 && com(family, 5, 0, out) < 0 { return 0 }
-    let font = peek64(out)
+    let font = win_shell.peek64(out)
     let made = com(font, 13, out + 8)
     let_go(font)
-    if made < 0 { 0 } else { peek64(out + 8) }
+    if made < 0 { 0 } else { win_shell.peek64(out + 8) }
 }
 /// A family installed on this computer, by name.
-fn Text.family(mut t: Text, name: Vec<u16>, weight: u64) -> Option<Face> needs { std.Unsafe, Win } {
+fn Text.family(mut t: Text, name: Vec<u16>, weight: u64) -> Option<Face> needs { std.Unsafe, win_shell.Win } {
     t.z.used = 0
     let out = t.z.zeros(16)
-    if com(t.fonts, 5, t.z.wide(name), out, out + 4) < 0 || peek32(out + 4) == 0 { return .None }
-    if com(t.fonts, 4, peek32(out).to_u64(), out + 8) < 0 { return .None }
-    let family = peek64(out + 8)
+    if com(t.fonts, 5, t.z.wide(name), out, out + 4) < 0 || win_shell.peek32(out + 4) == 0 { return .None }
+    if com(t.fonts, 4, win_shell.peek32(out).to_u64(), out + 8) < 0 { return .None }
+    let family = win_shell.peek64(out + 8)
     let face = t.pick(family, weight)
     let_go(family)
     if face == 0 { return .None }
     .Some(Face { family: name.clone(), weight: weight, fonts: 0, face: face, metrics: t.measure_face(face) })
 }
 /// The first family in a set of fonts. The set stays with the face.
-fn Text.first_of(mut t: Text, fonts: u64, weight: u64) -> Option<Face> needs { std.Unsafe, Win } {
+fn Text.first_of(mut t: Text, fonts: u64, weight: u64) -> Option<Face> needs { std.Unsafe, win_shell.Win } {
     t.z.used = 0
     let out = t.z.zeros(24)
     if com(fonts, 4, 0, out) < 0 { return .None }
-    let family = peek64(out)
+    let family = win_shell.peek64(out)
     let name: Vec<u16> = []
     if com(family, 6, out + 8) >= 0 {
-        let names = peek64(out + 8)
+        let names = win_shell.peek64(out + 8)
         let at = t.z.zeros(256)
         if com(names, 8, 0, at, 128) >= 0 {
             let p = std.ffi.Ptr.from_raw<u16>(at)
@@ -202,21 +195,21 @@ fn Text.first_of(mut t: Text, fonts: u64, weight: u64) -> Option<Face> needs { s
     .Some(Face { family: move name, weight: weight, fonts: fonts, face: face, metrics: t.measure_face(face) })
 }
 /// A font from a file.
-fn Text.file(mut t: Text, path: str, weight: u64) -> Option<Face> needs { std.Unsafe, Win } {
+fn Text.file(mut t: Text, path: str, weight: u64) -> Option<Face> needs { std.Unsafe, win_shell.Win } {
     t.z.used = 0
     let out = t.z.zeros(48)
     let id = t.z.many(FONT_FILES)
     if com(t.factory, 7, t.z.wide(std.utf16.utf8_to_utf16(path)), 0, out) < 0 { return .None }
     let found: Option<Face> = .None
     if com(t.factory, 36, out + 8) >= 0 {
-        if com(peek64(out + 8), 0, id, out + 16) >= 0 {
-            let builder = peek64(out + 16)
-            if com(builder, 7, peek64(out)) >= 0 && com(builder, 6, out + 24) >= 0 {
-                if com(t.factory, 37, peek64(out + 24), out + 32) >= 0 {
-                    let_go(peek64(out + 24))
-                    let fonts = peek64(out + 32)
-                    let file = peek64(out)
-                    let first = peek64(out + 8)
+        if com(win_shell.peek64(out + 8), 0, id, out + 16) >= 0 {
+            let builder = win_shell.peek64(out + 16)
+            if com(builder, 7, win_shell.peek64(out)) >= 0 && com(builder, 6, out + 24) >= 0 {
+                if com(t.factory, 37, win_shell.peek64(out + 24), out + 32) >= 0 {
+                    let_go(win_shell.peek64(out + 24))
+                    let fonts = win_shell.peek64(out + 32)
+                    let file = win_shell.peek64(out)
+                    let first = win_shell.peek64(out + 8)
                     if com(fonts, 3) > 0 { found = t.first_of(fonts, weight) }
                     let_go(fonts)
                     let_go(builder)
@@ -224,13 +217,13 @@ fn Text.file(mut t: Text, path: str, weight: u64) -> Option<Face> needs { std.Un
                     let_go(file)
                     return found
                 }
-                let_go(peek64(out + 24))
+                let_go(win_shell.peek64(out + 24))
             }
             let_go(builder)
         }
-        let_go(peek64(out + 8))
+        let_go(win_shell.peek64(out + 8))
     }
-    let_go(peek64(out))
+    let_go(win_shell.peek64(out))
     found
 }
 
@@ -240,7 +233,7 @@ fn is_path(s: str) -> bool {
 }
 fn weight_of(w: u64) -> u64 { match w { 0 => 400, 1 => 500, 2 => 600, 5 => 300, _ => 700 } }
 
-fn Text.register(mut t: Text, slot: u64, what: str, weight: u64) -> bool needs { std.Unsafe, Win } {
+fn Text.register(mut t: Text, slot: u64, what: str, weight: u64) -> bool needs { std.Unsafe, win_shell.Win } {
     // An app can put its own fonts in the four text slots, but not in the mono or private ones.
     if (slot > 3 && slot < USER) || slot >= FACES || what == "" || what.len() >= 1024 { return false }
     let w = weight_of(std.num.min(weight, 3))
@@ -259,7 +252,7 @@ fn Text.register(mut t: Text, slot: u64, what: str, weight: u64) -> bool needs {
 fn Text.slot(t: Text, slot: u64) -> u64 { if slot < FACES && (slot <= 6 || slot >= USER) && t.faces[slot].face != 0 { slot } else { 0 } }
 
 /// Remembers a font and returns its place.
-fn Text.know(mut t: Text, face: u64) -> u64 needs { std.Unsafe, Win } {
+fn Text.know(mut t: Text, face: u64) -> u64 needs { std.Unsafe, win_shell.Win } {
     if t.known.find_index({ f => f == face }) is .Some(i) { return i }
     let _ = com(face, 1)
     t.known.push(face)
@@ -278,7 +271,7 @@ fn keycap(units: [u16], at: u64) -> u64 {
 }
 
 /// Turns one line of text into letters.
-fn Text.shape(mut t: Text, f: Face, text: [u8], px: f32) -> Line needs { std.Unsafe, Win } {
+fn Text.shape(mut t: Text, f: Face, text: [u8], px: f32) -> Line needs { std.Unsafe, win_shell.Win } {
     let units = std.utf16.utf8_to_utf16(std.text.from_utf8_lossy(text))
     let line = Line { letters: [], wide: 0.0 }
     let n = units.len()
@@ -286,8 +279,8 @@ fn Text.shape(mut t: Text, f: Face, text: [u8], px: f32) -> Line needs { std.Uns
     let most = n * 3 / 2 + 16
     let need = n * 6 + most * 16 + 64
     if t.room_size < need {
-        Win.release(t.room)
-        t.room = Win.calloc(need * 2, 1)
+        win_shell.Win.release(t.room)
+        t.room = win_shell.Win.calloc(need * 2, 1)
         t.room_size = need * 2
     }
     let letters = t.room
@@ -298,27 +291,27 @@ fn Text.shape(mut t: Text, f: Face, text: [u8], px: f32) -> Line needs { std.Uns
     let looks = glyphs + most * 2
     let map = looks + most * 2
     let about = map + n * 2
-    put<u16>(letters, units)
-    put<u64>(t.words + 8, [letters, n])
+    win_shell.put<u16>(letters, units)
+    win_shell.put<u64>(t.words + 8, [letters, n])
     let fonts = if f.fonts != 0 { f.fonts } else { t.fonts }
     let at: u64 = 0
     while at < n {
         t.z.used = 0
         let out = t.z.zeros(32)
-        put<f32>(out + 16, [1.0f32])
+        win_shell.put<f32>(out + 16, [1.0f32])
         // The text's own font has the parts of a keycap, but only the emoji font puts them together.
         let key = keycap(units, at)
         let until = at + key
         if key == 0 { until = at + 1; while until < n && keycap(units, until) == 0 { until += 1 } }
         let name = if key != 0 { t.z.wide(std.utf16.utf8_to_utf16("Segoe UI Emoji")) } else { t.z.wide(f.family) }
         let mapped = if f.family.len() == 0 { -1 } else { com(t.fallback, 3, t.words, at, until - at, if key != 0 { t.fonts } else { fonts }, name, f.weight, 0, 5, out, out + 8, out + 16) }
-        let count = if mapped < 0 { 0 } else { peek32(out).to_u64() }
+        let count = if mapped < 0 { 0 } else { win_shell.peek32(out).to_u64() }
         let face = f.face
         let own = false
         let grow: f32 = 1.0
-        if count != 0 && peek64(out + 8) != 0 {
-            let font = peek64(out + 8)
-            if com(font, 13, out + 24) >= 0 { face = peek64(out + 24); own = true; grow = std.f32.from_bits(peek32(out + 16)) }
+        if count != 0 && win_shell.peek64(out + 8) != 0 {
+            let font = win_shell.peek64(out + 8)
+            if com(font, 13, out + 24) >= 0 { face = win_shell.peek64(out + 24); own = true; grow = std.f32.from_bits(win_shell.peek32(out + 16)) }
             let_go(font)
         }
         let end = if count == 0 || count > until - at { until } else { at + count }
@@ -326,29 +319,29 @@ fn Text.shape(mut t: Text, f: Face, text: [u8], px: f32) -> Line needs { std.Uns
         let em = quarters(px * (if grow > 0.1 { grow } else { 1.0 }))
         let size = em.to_f32() * 0.25
         while at < end {
-            put<u64>(t.scripts + 8, [0u64])
+            win_shell.put<u64>(t.scripts + 8, [0u64])
             let _ = com(t.analyzer, 3, t.words, at, end - at, t.scripts)
-            let runs = peek64(t.scripts + 8)
-            if runs == 0 { put<u32>(t.scripts + 16, [at.to_u32(), (end - at).to_u32(), 0, 0]); runs = 1 }
+            let runs = win_shell.peek64(t.scripts + 8)
+            if runs == 0 { win_shell.put<u32>(t.scripts + 16, [at.to_u32(), (end - at).to_u32(), 0, 0]); runs = 1 }
             let next = at
             for r in 0..runs {
                 let run = t.scripts + 16 + r * 16
-                let from = peek32(run).to_u64()
-                let len = std.num.min(peek32(run + 4).to_u64(), n - std.num.min(from, n))
+                let from = win_shell.peek32(run).to_u64()
+                let len = std.num.min(win_shell.peek32(run + 4).to_u64(), n - std.num.min(from, n))
                 if len == 0 { continue }
                 next = from + len
                 let made = t.z.zeros(8)
                 let empty = t.words + 32
-                if Win.reach(peek64(peek64(t.analyzer) + 56), t.analyzer, letters + from * 2, len, face, 0, 0, run + 8, empty, 0, 0, 0, 0, most, map, about, glyphs, looks, made, 0) < 0 { continue }
-                let got = peek32(made).to_u64()
-                if got == 0 || Win.reach(peek64(peek64(t.analyzer) + 64), t.analyzer, letters + from * 2, map, about, len, glyphs, looks, got, face, bits(size).to_u64(), 0, 0, run + 8, empty, 0, 0, 0, steps, offsets) < 0 { continue }
+                if win_shell.Win.reach(win_shell.peek64(win_shell.peek64(t.analyzer) + 56), t.analyzer, letters + from * 2, len, face, 0, 0, run + 8, empty, 0, 0, 0, 0, most, map, about, glyphs, looks, made, 0) < 0 { continue }
+                let got = win_shell.peek32(made).to_u64()
+                if got == 0 || win_shell.Win.reach(win_shell.peek64(win_shell.peek64(t.analyzer) + 64), t.analyzer, letters + from * 2, map, about, len, glyphs, looks, got, face, win_shell.bits(size).to_u64(), 0, 0, run + 8, empty, 0, 0, 0, steps, offsets) < 0 { continue }
                 let first = line.letters.len()
                 line.letters.reserve(got)
                 for g in 0..got {
-                    let step = std.f32.from_bits(peek32(steps + g * 4))
+                    let step = std.f32.from_bits(win_shell.peek32(steps + g * 4))
                     line.letters.push(Letter {
                         face: face, id: id, glyph: std.ffi.Ptr.from_raw<u16>(glyphs).read_at(g).to_u32(), em: em, space: false, step: step
-                        x: std.f32.from_bits(peek32(offsets + g * 8)), y: std.f32.from_bits(peek32(offsets + g * 8 + 4))
+                        x: std.f32.from_bits(win_shell.peek32(offsets + g * 8)), y: std.f32.from_bits(win_shell.peek32(offsets + g * 8 + 4))
                     })
                     line.wide += step
                 }
@@ -377,7 +370,7 @@ fn hash_line(slot: u64, em: u64, text: [u8]) -> u64 {
 }
 
 /// Shapes a line, or finds it among the ones shaped before. Returns its place in `lines`, which holds until the next call.
-fn Text.line(mut t: Text, slot: u64, text: [u8], px: f32) -> u64 needs { std.Unsafe, Win } {
+fn Text.line(mut t: Text, slot: u64, text: [u8], px: f32) -> u64 needs { std.Unsafe, win_shell.Win } {
     let em = quarters(px)
     let hash = hash_line(slot, em, text)
     if t.lines.len() >= MOST_LINES { t.forget_lines() }
@@ -409,20 +402,20 @@ fn ink_shade(rgba: [u8; 4]) -> u8 {
 }
 
 /// The colors a letter is made of, bottom first. Empty for one drawn in the text's own color.
-fn Text.layers(mut t: Text, run: u64, quarter: u64, shade: u8) -> Vec<Layer> needs { std.Unsafe, Win } {
+fn Text.layers(mut t: Text, run: u64, quarter: u64, shade: u8) -> Vec<Layer> needs { std.Unsafe, win_shell.Win } {
     let all: Vec<Layer> = []
     let out = t.z.zeros(8)
     let more = t.z.zeros(8)
     let look_at = t.z.zeros(8)
     let box = t.z.zeros(16)
-    if Win.color_layers(peek64(peek64(t.factory) + 28 * 8), t.factory, 0.0, 0.0, run, 0, 0, 0, 0, out) < 0 { return all }
-    let list = peek64(out)
-    while com(list, 3, more) >= 0 && peek32(more) != 0 && com(list, 4, out) >= 0 {
-        let part = peek64(out)
-        if com(t.factory, 31, part, 0, 5, 0, 2, 0, bits(quarter.to_f32() * 0.25).to_u64(), 0, look_at) < 0 { continue }
-        let look = peek64(look_at)
+    if win_shell.Win.color_layers(win_shell.peek64(win_shell.peek64(t.factory) + 28 * 8), t.factory, 0.0, 0.0, run, 0, 0, 0, 0, out) < 0 { return all }
+    let list = win_shell.peek64(out)
+    while com(list, 3, more) >= 0 && win_shell.peek32(more) != 0 && com(list, 4, out) >= 0 {
+        let part = win_shell.peek64(out)
+        if com(t.factory, 31, part, 0, 5, 0, 2, 0, win_shell.bits(quarter.to_f32() * 0.25).to_u64(), 0, look_at) < 0 { continue }
+        let look = win_shell.peek64(look_at)
         if com(look, 3, 1, box) >= 0 {
-            let r = std.ffi.Ptr.from_raw<Rect>(box).read()
+            let r = std.ffi.Ptr.from_raw<win_shell.Rect>(box).read()
             let w = std.num.max(r.right - r.left, 0).to_u64()
             let h = std.num.max(r.bottom - r.top, 0).to_u64()
             if w != 0 && h != 0 && w <= LETTER && h <= LETTER && com(look, 4, 1, box, t.picture, w * h * 3) >= 0 {
@@ -431,7 +424,7 @@ fn Text.layers(mut t: Text, run: u64, quarter: u64, shade: u8) -> Vec<Layer> nee
                 for i in 0..w * h { cover.push((p.read_at(i * 3).to_u32() + p.read_at(i * 3 + 1).to_u32() + p.read_at(i * 3 + 2).to_u32()).to_f32() / 765.0) }
                 let c = std.ffi.Ptr.from_raw<f32>(part + 64)
                 // This place in the palette stands for the text's color.
-                let own = peek32(part + 80) & 0xffff == 0xffff
+                let own = win_shell.peek32(part + 80) & 0xffff == 0xffff
                 let gray = shade.to_f32() / 15.0
                 all.push(Layer { left: r.left, top: r.top, w: w, h: h, cover: move cover, ink: if own { [gray, gray, gray, 1.0] } else { [c.read_at(0), c.read_at(1), c.read_at(2), c.read_at(3)] } })
             }
@@ -493,7 +486,7 @@ fn Text.colored(mut t: Text, layers: [Layer]) -> Option<Spot> {
 }
 
 /// A letter's picture, drawn a quarter pixel at a time to the right. Returns its place in `spots`, or 0 when the atlas is full.
-fn Text.spot(mut t: Text, l: Letter, quarter: u64) -> u32 needs { std.Unsafe, Win } {
+fn Text.spot(mut t: Text, l: Letter, quarter: u64) -> u32 needs { std.Unsafe, win_shell.Win } {
     let key = (l.id << 38) | (l.shade.to_u64() << 34) | (l.em << 18) | (l.glyph.to_u64() << 2) | quarter
     if t.found.get_cloned(key) is .Some(i) { return i }
     let s = Spot {}
@@ -501,15 +494,15 @@ fn Text.spot(mut t: Text, l: Letter, quarter: u64) -> u32 needs { std.Unsafe, Wi
     let glyph = t.z.many([l.glyph])
     let none = t.z.zeros(16)
     let run = t.z.list([l.face])
-    t.z.u32(bits(l.em.to_f32() * 0.25)); t.z.u32(1); t.z.u64(glyph); t.z.u64(none); t.z.u64(none + 8); t.z.u32(0); t.z.u32(0)
+    t.z.u32(win_shell.bits(l.em.to_f32() * 0.25)); t.z.u32(1); t.z.u64(glyph); t.z.u64(none); t.z.u64(none + 8); t.z.u32(0); t.z.u32(0)
     let layers = t.layers(run, quarter, l.shade)
     let out = t.z.zeros(8)
     let box = t.z.zeros(16)
     if layers.len() != 0 { s = t.colored(layers) ?? return 0 }
-    else if com(t.factory, 31, run, 0, 5, 0, 2, 0, bits(quarter.to_f32() * 0.25).to_u64(), 0, out) >= 0 {
-        let look = peek64(out)
+    else if com(t.factory, 31, run, 0, 5, 0, 2, 0, win_shell.bits(quarter.to_f32() * 0.25).to_u64(), 0, out) >= 0 {
+        let look = win_shell.peek64(out)
         if com(look, 3, 1, box) >= 0 {
-            let r = std.ffi.Ptr.from_raw<Rect>(box).read()
+            let r = std.ffi.Ptr.from_raw<win_shell.Rect>(box).read()
             let w = std.num.max(r.right - r.left, 0).to_u64()
             let h = std.num.max(r.bottom - r.top, 0).to_u64()
             if w != 0 && h != 0 && w <= LETTER && h <= LETTER && com(look, 4, 1, box, t.picture, w * h * 3) >= 0 {
@@ -543,7 +536,7 @@ fn Text.spot(mut t: Text, l: Letter, quarter: u64) -> u32 needs { std.Unsafe, Wi
     i
 }
 
-fn Text.width(mut t: Text, scale: f32, text: [u8], size: f32, weight: u64, family: str) -> f32 needs { std.Unsafe, Win } {
+fn Text.width(mut t: Text, scale: f32, text: [u8], size: f32, weight: u64, family: str) -> f32 needs { std.Unsafe, win_shell.Win } {
     if text.len() == 0 || text.len() > 1_048_576 || !std.f32.is_finite(size) || size <= 0.0 { return 0.0 }
     let px = std.f32.max(size, 6.0) * scale
     if family != "" {

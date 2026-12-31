@@ -55,7 +55,7 @@ fn text_run(r: ui.engine.TextRun, bytes: [u8], clips: [gfx.ClipRect], have: u64)
 }
 
 /// An icon as a run of one centred character.
-fn Text.icon_run(mut t: Text, r: ui.engine.IconRun, bytes: [u8], clips: [gfx.ClipRect], have: u64, light: bool) -> Option<(Run, Vec<u8>)> needs { std.Unsafe, Win } {
+fn Text.icon_run(mut t: Text, r: ui.engine.IconRun, bytes: [u8], clips: [gfx.ClipRect], have: u64, light: bool) -> Option<(Run, Vec<u8>)> needs { std.Unsafe, win_shell.Win } {
     let kind = r.kind & 3
     let from = r.byte_off.to_u64()
     let end = from + r.byte_len.to_u64()
@@ -90,7 +90,7 @@ fn Text.icon_run(mut t: Text, r: ui.engine.IconRun, bytes: [u8], clips: [gfx.Cli
     }, move letters))
 }
 
-fn Text.letter(mut t: Text, mut p: Sheet, pen: Pen, mut l: Letter, x: f32, base: f32) needs { std.Unsafe, Win } {
+fn Text.letter(mut t: Text, mut p: Sheet, pen: Pen, mut l: Letter, x: f32, base: f32) needs { std.Unsafe, win_shell.Win } {
     let snapped = std.f32.round(x * 4.0) * 0.25
     if p.glyphs.len() >= MOST_GLYPHS || !std.f32.is_finite(snapped) || !std.f32.is_finite(base) { return }
     let whole_x = std.f32.floor(snapped)
@@ -144,7 +144,7 @@ fn breaks(letters: [Letter], wide: f32) -> Vec<(u64, u64)> {
     out
 }
 
-fn Text.place(mut t: Text, mut p: Sheet, r: Run, text: [u8]) needs { std.Unsafe, Win } {
+fn Text.place(mut t: Text, mut p: Sheet, r: Run, text: [u8]) needs { std.Unsafe, win_shell.Win } {
     let k = t.scale
     let slot = if r.slot == ICONS && r.align == 5 { ICONS } else { t.slot(r.slot) }
     if !finite(r.rect) || r.rect[2] <= 1.0 || r.rect[3] <= 1.0 || t.faces[slot].face == 0 || p.clips.len() >= MOST_CLIPS { return }
