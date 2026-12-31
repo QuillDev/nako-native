@@ -3,7 +3,7 @@ Workspace {
     members: [
         "native", "desktop", "platform", "tls", "update", "linux-host", "mac-host", "android-host", "android-view", "ui/kit/*", "ui/ui",
         "ui/gallery", "gallery-desktop", "gallery-native", "gallery-wasm", "web-host", "examples/bill",
-        "window/host", "window/desktop", "window/panels", "window/appkit",
+        "window/host", "window/desktop", "window/panels", "window/appkit_metal",
         "window/android_vulkan", "window/win32_vulkan", "window/x11_vulkan",
         "platform/window/*",
         "renderer/gfx", "renderer/paint", "renderer/presenter", "renderer/recovery", "renderer/vulkan", "renderer/metal", "renderer/metal_frame",

@@ -1,0 +1,14 @@
+/// A macOS window with Metal presentation and a Core Graphics fallback.
+Package {
+    name: "appkit_metal"
+    version: "0.1.0"
+    caps: []
+    ffi: Ffi { macos: Link { frameworks: ["Metal"] } }
+    deps: [
+        Dep { name: "gfx" }
+        Dep { name: "appkit", allow_ffi: true }
+        Dep { name: "input" }
+        Dep { name: "metal", allow_ffi: true }
+        Dep { name: "paint" }
+    ]
+}
