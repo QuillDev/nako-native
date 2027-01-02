@@ -27,7 +27,7 @@ On top of those, `nako.native` gives your app one clean API for Linux, macOS, Wi
 
 ## Setup
 
-Requires Blood 0.0.27.
+Requires Blood 0.0.30.
 
 ```sh
 git submodule update --init --recursive
