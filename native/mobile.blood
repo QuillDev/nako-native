@@ -14,6 +14,12 @@ pub shareable service Mobile {
     fn microphone(on: i32) -> i32;
     /// Waits for the next sound from the microphone, as 16 kHz mono s16, and returns its size. 0 once it stopped.
     fn hear(mut out: [u8]) -> i32;
+    /// Turns the microphone and speaker on together for a conversation, or off. It asks for permission and waits. 1 when it did, -1 when the owner said no.
+    fn talk(on: i32) -> i32;
+    /// Waits for the next sound of a conversation, as 48 kHz mono s16, and returns its size. 0 once it stopped.
+    fn talk_hear(mut out: [u8]) -> i32;
+    /// Queues sound for a conversation, in the same format, and returns how many bytes it took.
+    fn talk_say(pcm: [u8]) -> i32;
     /// Opens the installer on a downloaded build of this app. 1 when it did.
     fn install(path: [u8]) -> i32;
     /// Shows a notification: its key, title and body with a zero byte between them. It asks for permission and waits. 1 when it did.
@@ -45,6 +51,9 @@ pub layer Mobile.Absent: Mobile {
     fn save(_name: [u8], _bytes: [u8]) -> i32 { 0 }
     fn microphone(_on: i32) -> i32 { 0 }
     fn hear(mut _out: [u8]) -> i32 { 0 }
+    fn talk(_on: i32) -> i32 { 0 }
+    fn talk_hear(mut _out: [u8]) -> i32 { 0 }
+    fn talk_say(_pcm: [u8]) -> i32 { 0 }
     fn install(_path: [u8]) -> i32 { 0 }
     fn alert(_words: [u8]) -> i32 { 0 }
     fn tapped(mut _key: [u8]) -> i32 { 0 }

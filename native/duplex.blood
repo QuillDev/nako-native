@@ -11,10 +11,16 @@ priv linear struct Pipes { mic: std.sys.ReadPipeChild, speaker: std.sys.IoChild,
 pub linear enum Duplex {
     Pipes { all: Pipes }
     Device { voice: nako.platform.Voice, at: u64 }
+    Phone { at: u64 }
 }
 
 pub fn Duplex.open() -> Duplex needs { Mobile, Talk, std.sys.Process } fails { StreamError } {
-    if mobile() { fail StreamError.Unavailable }
+    if mobile() {
+        let on = Mobile.talk(1)
+        if on < 0 { fail StreamError.Denied }
+        if on == 0 { fail StreamError.Input }
+        return .Phone { at: 0 }
+    }
     if !(std.os.target() is .Linux) {
         let voice = try { nako.platform.Voice.open()? } catch {
             why => fail match why { .Unavailable => StreamError.Unavailable, .Denied => StreamError.Denied, .Failed => StreamError.Input },
@@ -27,10 +33,11 @@ pub fn Duplex.open() -> Duplex needs { Mobile, Talk, std.sys.Process } fails { S
     .Pipes { all: Pipes { mic: move mic, speaker: move speaker, pcm: std.bytes.Bytes.new(), at: 0 } }
 }
 
-pub fn Duplex.close(move stream: Duplex) needs { Talk, std.sys.Process } {
+pub fn Duplex.close(move stream: Duplex) needs { Mobile, Talk, std.sys.Process } {
     match move stream {
         .Pipes { all } => { let Pipes { mic, speaker, .. } = move all; std.sys.IoChild.abort(move speaker); std.sys.ReadPipeChild.abort(move mic) },
         .Device { voice, .. } => voice.close(),
+        .Phone { .. } => { let _ = Mobile.talk(0) },
     }
 }
 
@@ -77,9 +84,26 @@ priv fn hear_device(mut voice: nako.platform.Voice, mut at: u64, mut waiting: Ve
     if voice.read(mut sound, (ns / 1_000_000).to_u32()) { .Some(sound) } else { .None }
 }
 
+priv fn hear_phone(mut at: u64, mut waiting: Vec<Vec<u8>>) -> Option<Vec<u8>> needs { Mobile } {
+    while waiting.len() > 0 {
+        let whole = waiting[0].len() - waiting[0].len() % 2
+        if at < whole {
+            at += Mobile.talk_say(waiting[0][at..whole]).to_u64()
+            if at < whole { break }
+        }
+        waiting.drop_front(1)
+        at = 0
+    }
+    let sound = Vec.zeroed_u8(4096)
+    let n = Mobile.talk_hear(mut sound)
+    if n <= 0 { return .None }
+    sound.truncate(n.to_u64())
+    .Some(sound)
+}
+
 /// Flush queued sound and return the next whole samples, or none on disconnect.
 /// Append to the same queue between calls: its first packet may be partly written.
-pub fn Duplex.exchange(mut stream: Duplex, mut waiting: Vec<Vec<u8>>, ns: u64) -> Option<Vec<u8>> needs { Talk, std.sys.Process } {
+pub fn Duplex.exchange(mut stream: Duplex, mut waiting: Vec<Vec<u8>>, ns: u64) -> Option<Vec<u8>> needs { Mobile, Talk, std.sys.Process } {
     let open: Duplex = move stream
     match move open {
         .Pipes { all } => {
@@ -90,6 +114,11 @@ pub fn Duplex.exchange(mut stream: Duplex, mut waiting: Vec<Vec<u8>>, ns: u64) -
         .Device { voice, at } => {
             let sound = hear_device(mut voice, mut at, mut waiting, ns)
             stream = Duplex.Device { voice, at }
+            sound
+        },
+        .Phone { at } => {
+            let sound = hear_phone(mut at, mut waiting)
+            stream = Duplex.Phone { at }
             sound
         },
     }
