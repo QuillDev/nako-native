@@ -19,6 +19,6 @@ pub fn video_picture() -> Option<nako.platform.Picture> needs { Playback } { nak
 /// A movie source supplies just the bytes the decoder requests. Keep answering until close_media returns.
 pub fn close_pipe(key: u64) { nako.platform.close_pipe(key) }
 pub fn read_at(key: u64, at: u64, count: u64) -> Vec<u8> { nako.platform.read_at(key, at, count) }
-pub fn open_movie(id: u64, key: u64, size: u64) -> bool needs { Playback } { nako.platform.Media.open_movie(id, key, size) }
+pub fn open_movie(id: u64, key: u64, size: u64, video: bool) -> bool needs { Playback } { nako.platform.Media.open_movie(id, key, size, video) }
 
 pub fn media_pipe(asks: std.sync.Channel<nako.platform.MediaRead>) -> u64 { nako.platform.media_pipe(asks) }
