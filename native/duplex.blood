@@ -4,9 +4,12 @@ namespace nako.native
 @derive(Copy)
 pub enum StreamError { Unavailable, Denied, Input, Output }
 
+/// Linux keeps the microphone and the speakers apart.
+/// A struct of its own, because Blood 0.0.30 refuses to build a match that moves several parts of an enum out when one holds a poller.
+priv linear struct Pipes { mic: std.sys.ReadPipeChild, speaker: std.sys.IoChild, pcm: std.bytes.Bytes, at: u64 }
+
 pub linear enum Duplex {
-    /// Linux keeps the microphone and the speakers apart.
-    Pipes { mic: std.sys.ReadPipeChild, speaker: std.sys.IoChild, pcm: std.bytes.Bytes, at: u64 }
+    Pipes { all: Pipes }
     Device { voice: nako.platform.Voice, at: u64 }
 }
 
@@ -21,12 +24,12 @@ pub fn Duplex.open() -> Duplex needs { Mobile, Talk, std.sys.Process } fails { S
     let mic = nako.platform.stream_input() ?? fail StreamError.Input
     errdefer std.sys.ReadPipeChild.abort(move mic)
     let speaker = nako.platform.stream_output() ?? fail StreamError.Output
-    .Pipes { mic: move mic, speaker: move speaker, pcm: std.bytes.Bytes.new(), at: 0 }
+    .Pipes { all: Pipes { mic: move mic, speaker: move speaker, pcm: std.bytes.Bytes.new(), at: 0 } }
 }
 
 pub fn Duplex.close(move stream: Duplex) needs { Talk, std.sys.Process } {
     match move stream {
-        .Pipes { mic, speaker, .. } => { std.sys.IoChild.abort(move speaker); std.sys.ReadPipeChild.abort(move mic) },
+        .Pipes { all } => { let Pipes { mic, speaker, .. } = move all; std.sys.IoChild.abort(move speaker); std.sys.ReadPipeChild.abort(move mic) },
         .Device { voice, .. } => voice.close(),
     }
 }
@@ -79,9 +82,9 @@ priv fn hear_device(mut voice: nako.platform.Voice, mut at: u64, mut waiting: Ve
 pub fn Duplex.exchange(mut stream: Duplex, mut waiting: Vec<Vec<u8>>, ns: u64) -> Option<Vec<u8>> needs { Talk, std.sys.Process } {
     let open: Duplex = move stream
     match move open {
-        .Pipes { mic, speaker, pcm, at } => {
-            let sound = hear_pipe(mut mic, mut speaker, mut pcm, mut at, mut waiting, ns)
-            stream = Duplex.Pipes { mic, speaker, pcm, at }
+        .Pipes { all } => {
+            let sound = hear_pipe(mut all.mic, mut all.speaker, mut all.pcm, mut all.at, mut waiting, ns)
+            stream = Duplex.Pipes { all: move all }
             sound
         },
         .Device { voice, at } => {
